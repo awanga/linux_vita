@@ -29,10 +29,14 @@
 #define CTRL_VOLDOWN	BIT(17)
 #define CTRL_HEADPHONE	BIT(27)
 
-/* The controller packet: four button bytes, then the four stick axes. */
+/*
+ * The controller packet: four button bytes, then the four stick axes.  The
+ * buttons and the volume keys are active low; the bits of the last byte
+ * (headphone detect) are not.
+ */
 #define SYSCON_CMD_CTRL_READ		0x101
 #define SYSCON_CTRL_READ_LEN		10
-#define SYSCON_CTRL_BUTTONS_INVERT	0x4037fcf9
+#define SYSCON_CTRL_BUTTONS_INVERT	0x00037fff
 
 /*
  * Syscon samples the analog sticks only once asked to; until then the
