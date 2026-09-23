@@ -959,6 +959,8 @@ static int vita_syscon_probe(struct spi_device *spi)
 	if (irq <= 0)
 		return irq ? irq : -ENODEV;
 
+	/* An edge latched before probe fires as soon as the IRQ is requested. */
+	init_completion(&syscon->rx_irq);
 	ret = devm_request_irq(&spi->dev, irq, vita_syscon_rx_gpio_irq_handler, 0,
 			       "vita-syscon-gpio-rx", syscon);
 	if (ret) {
@@ -970,7 +972,6 @@ static int vita_syscon_probe(struct spi_device *spi)
 	if (IS_ERR(syscon->tx_gpio))
 		return PTR_ERR(syscon->tx_gpio);
 
-	init_completion(&syscon->rx_irq);
 	mutex_init(&syscon->wlan_mutex);
 	mutex_init(&syscon->dolce_usb_mutex);
 
