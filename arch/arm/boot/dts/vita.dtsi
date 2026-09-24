@@ -131,6 +131,17 @@
 		clock-output-names = "periphclk";
 	};
 
+	/*
+	 * System timer (SceSystimer, 0xE20B0000) source 3, 48 MHz, which the
+	 * Vita OS divides by 48 for its 1 MHz system time.
+	 */
+	systimer_src3: systimer-src3 {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <48000000>;
+		clock-output-names = "systimer-src3";
+	};
+
 	soc {
 		#address-cells = <1>;
 		#size-cells = <1>;
@@ -264,9 +275,26 @@
 
 		global_timer@1a000200 {
 			compatible = "arm,cortex-a9-global-timer";
+			/*
+			 * Counts PERIPHCLK, which follows the ARM clock; its
+			 * prescaler cannot keep one rate across the ARM clock's
+			 * rates. The system timer below is the clocksource.
+			 */
+			status = "disabled";
 			reg = <0x1a000200 0x100>;
 			interrupts = <GIC_PPI 11 (GIC_CPU_MASK_RAW(0xF) | IRQ_TYPE_EDGE_RISING)>;
 			clocks = <&periphclk>;
+		};
+
+		/*
+		 * Long-range system timer 0, free once the Vita OS is gone (units
+		 * 0-4 are SceSystimer's, 5 is the Vita OS system time): the
+		 * clocksource, sched_clock and delay timer.
+		 */
+		systimer: timer@e20b1000 {
+			compatible = "sony,vita-systimer";
+			reg = <0xe20b1000 0x1000>;
+			clocks = <&systimer_src3>;
 		};
 
 		local_timer@1a000600 {

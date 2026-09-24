@@ -753,4 +753,14 @@ config EP93XX_TIMER
 	  Enables support for the Cirrus Logic timer block
 	  EP93XX.
 
+config VITA_SYSTIMER
+	bool "PlayStation Vita system timer" if COMPILE_TEST
+	depends on ARM || COMPILE_TEST
+	select TIMER_OF
+	help
+	  Use one of the PlayStation Vita's long-range system timers, a 64-bit
+	  counter on a fixed 48 MHz clock, as the clocksource, sched_clock and
+	  delay timer. Unlike the Cortex-A9 global timer it keeps its rate when
+	  the ARM clock changes.
+
 endmenu
