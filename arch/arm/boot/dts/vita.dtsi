@@ -154,6 +154,19 @@
 		};
 
 		/*
+		 * SGX543MP4+.  Window 0xe8400000 (master bank at +0x4000, one 16 KB
+		 * bank per core from +0x8000); GIC ID 52 = SPI 20, measured enabled,
+		 * level-sensitive, priority 80, all CPUs.  Powered by a secure monitor
+		 * call, not by a clock or regulator.
+		 */
+		gpu: gpu@e8400000 {
+			compatible = "sony,vita-sgx543-216";
+			reg = <0xe8400000 0x20000>;
+			interrupts = <GIC_SPI 20 IRQ_TYPE_LEVEL_HIGH>;
+			status = "disabled";
+		};
+
+		/*
 		 * SDIF controllers — standard SDHCI.
 		 * VitaOS interrupt codes: 0xDC-0xDF (from psvcmd56 RE).
 		 * Mapping: VitaOS code = GIC hardware IRQ ID,

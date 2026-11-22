@@ -53,3 +53,7 @@
 &sdif2 {
 	status = "okay";
 };
+
+&gpu {
+	status = "okay";
+};
