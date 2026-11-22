@@ -13,7 +13,7 @@
 
 / {
 	chosen {
-		bootargs = "earlyprintk keep_bootcon console=tty0 console=ttyS0,115200";
+		bootargs = "earlyprintk keep_bootcon console=tty0 console=ttyS0,115200 panic=30 net.ifnames=0";
 
 		framebuffer0: framebuffer@20000000 {
 			compatible = "simple-framebuffer";
