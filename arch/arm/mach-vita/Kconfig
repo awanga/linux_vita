@@ -18,3 +18,12 @@ config ARCH_VITA
 	select ARM_GIC
 	help
 	  Support for the Sony PlayStation Vita gaming console
+
+config VITA_SMC_DEBUG
+	bool "Debugfs file to issue a secure monitor call"
+	depends on ARCH_VITA && DEBUG_FS
+	help
+	  Adds /sys/kernel/debug/vita-smc: writing "id a0 a1 a2 a3" (hexadecimal)
+	  executes one secure monitor call and the file reads back r0 to r3.
+	  For finding out what the console's secure world does; leave off
+	  otherwise.
