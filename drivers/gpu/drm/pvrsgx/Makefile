@@ -14,9 +14,15 @@ ifneq ($(CONFIG_SGX_VITA),)
 export SOC_VENDOR := sony
 export SOC_FAMILY := vita
 export SOC := vita
+ifeq ($(CONFIG_SGX_VITA_STANDIN_544),y)
+export SGX := sgx544
+export SGX_FLAG := SGX544
+export SGX_REV := 116
+else
 export SGX := sgx543
 export SGX_FLAG := SGX543
 export SGX_REV := 216
+endif
 export AM_VERSION := 0
 export TARGET_TYPE := $(CONFIG_SGX_VITA)
 

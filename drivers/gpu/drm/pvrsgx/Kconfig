@@ -52,3 +52,13 @@ config SGX_ACTIVE_POWER_MANAGEMENT
 	  once the core has been quiet.  Say n to keep the core powered while the module is
 	  loaded (TI's own OMAP4 build does not enable this).  Off by default on the Vita
 	  until switching its GPU's power through the secure monitor is shown to hold.
+
+config SGX_VITA_STANDIN_544
+	bool "Run the SGX544MP2 firmware on the Vita's GPU (stand-in)"
+	depends on SGX_VITA
+	help
+	  Build the driver for the SGX544 (hardware revision 1.1.6) instead of
+	  the console's own SGX543MP4+.  The 544 firmware is the only one the
+	  driver has a working initialisation client for; it starts on two of the
+	  console's four cores and lets the 3D core render.  Say N for the 543
+	  build, which does not run yet.
