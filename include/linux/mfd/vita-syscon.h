@@ -11,6 +11,7 @@
 #ifndef __LINUX_MFD_VITA_SYSCON_H
 #define __LINUX_MFD_VITA_SYSCON_H
 
+#include <linux/bits.h>
 #include <linux/completion.h>
 #include <linux/mutex.h>
 #include <linux/notifier.h>
@@ -33,6 +34,9 @@ struct spi_device;
 #define SYSCON_RX_LENGTH	2
 #define SYSCON_RX_RESULT	3
 #define SYSCON_RX_DATA		4
+
+/* Status byte of every reply */
+#define SYSCON_MODE_POWER_ONLINE	BIT(3)	/* an AC adapter or USB power */
 
 #define SYSCON_RESET_TYPE_POWEROFF	0
 #define SYSCON_RESET_TYPE_SUSPEND	1
