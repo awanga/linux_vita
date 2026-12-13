@@ -509,6 +509,8 @@ config DRM_WERROR
 
 source "drivers/gpu/drm/pvrsgx/Kconfig"
 
+source "drivers/gpu/drm/vita/Kconfig"
+
 endif
 
 # Separate option because drm_panel_orientation_quirks.c is shared with fbdev

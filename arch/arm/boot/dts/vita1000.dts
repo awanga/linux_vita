@@ -57,3 +57,8 @@
 &gpu {
 	status = "okay";
 };
+
+&display0 {
+	vita,panel-type = "oled";
+	status = "okay";
+};

@@ -220,3 +220,4 @@ obj-$(CONFIG_DRM_SPRD) += sprd/
 obj-$(CONFIG_DRM_LOONGSON) += loongson/
 obj-$(CONFIG_DRM_POWERVR) += imagination/
 obj-y			+= pvrsgx/
+obj-$(CONFIG_DRM_VITA)	+= vita/

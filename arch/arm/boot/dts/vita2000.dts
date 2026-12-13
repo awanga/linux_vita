@@ -33,3 +33,8 @@
 				    VITA_PCLK_SPI0 VITA_PCLK_UART0
 				    VITA_PCLK_MSIF>;
 };
+
+&display0 {
+	vita,panel-type = "lcd";
+	status = "okay";
+};

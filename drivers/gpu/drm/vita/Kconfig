@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-2.0-only
+config DRM_VITA
+	tristate "PlayStation Vita display"
+	depends on DRM && OF && (ARCH_VITA || COMPILE_TEST)
+	select DRM_KMS_HELPER
+	select DRM_GEM_DMA_HELPER
+	help
+	  KMS driver for the display of the PlayStation Vita (1000 OLED, 2000
+	  LCD) and PlayStation TV (HDMI): a primary plane and a scaling
+	  YCbCr/RGB overlay, flipped on vblank.
+	  The bootloader must have set up the panel or HDMI link.

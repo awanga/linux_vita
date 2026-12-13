@@ -123,3 +123,8 @@
 		enable-gpios = <&gpio1 3 GPIO_ACTIVE_HIGH>;
 	};
 };
+
+&display1 {
+	vita,panel-type = "hdmi";
+	status = "okay";
+};
