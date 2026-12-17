@@ -34,6 +34,7 @@
 			compatible = "arm,cortex-a9";
 			reg = <0>;
 			clocks = <&baseclk VITA_CLK_ARM>;
+			cpu-supply = <&vdda>;
 			operating-points-v2 = <&cpu_opp_table>;
 		};
 
@@ -42,6 +43,7 @@
 			compatible = "arm,cortex-a9";
 			reg = <1>;
 			clocks = <&baseclk VITA_CLK_ARM>;
+			cpu-supply = <&vdda>;
 			operating-points-v2 = <&cpu_opp_table>;
 		};
 
@@ -50,6 +52,7 @@
 			compatible = "arm,cortex-a9";
 			reg = <2>;
 			clocks = <&baseclk VITA_CLK_ARM>;
+			cpu-supply = <&vdda>;
 			operating-points-v2 = <&cpu_opp_table>;
 		};
 
@@ -58,6 +61,7 @@
 			compatible = "arm,cortex-a9";
 			reg = <3>;
 			clocks = <&baseclk VITA_CLK_ARM>;
+			cpu-supply = <&vdda>;
 			operating-points-v2 = <&cpu_opp_table>;
 		};
 	};
@@ -112,42 +116,69 @@
 	};
 
 	/*
-	 * Selectors 1 and 3 to 7. The boot voltage is the Vita OS's for its
-	 * 333 MHz level, which is enough for these; 444 MHz and up wait for
-	 * voltage control.
+	 * Selectors 1 and 3 to 8.  Each point names the voltage ID of its
+	 * level; the CPU frequency driver sets the voltage from it, so
+	 * opp-microvolt is a placeholder (one PCH-1000's values).  The
+	 * latency covers the Syscon voltage command, an estimate.
 	 */
 	cpu_opp_table: opp-table {
-		compatible = "operating-points-v2";
+		compatible = "sony,vita-operating-points";
 		opp-shared;
 
 		opp-41424000 {
 			opp-hz = /bits/ 64 <41424000>;
-			clock-latency-ns = <50000>;
+			opp-microvolt = <890000>;
+			clock-latency-ns = <1000000>;
+			nvmem-cells = <&vid_arm_111>;
+			nvmem-cell-names = "vid";
 		};
 
 		opp-82848000 {
 			opp-hz = /bits/ 64 <82848000>;
-			clock-latency-ns = <50000>;
+			opp-microvolt = <890000>;
+			clock-latency-ns = <1000000>;
+			nvmem-cells = <&vid_arm_111>;
+			nvmem-cell-names = "vid";
 		};
 
 		opp-110464000 {
 			opp-hz = /bits/ 64 <110464000>;
-			clock-latency-ns = <50000>;
+			opp-microvolt = <890000>;
+			clock-latency-ns = <1000000>;
+			nvmem-cells = <&vid_arm_111>;
+			nvmem-cell-names = "vid";
 		};
 
 		opp-165696000 {
 			opp-hz = /bits/ 64 <165696000>;
-			clock-latency-ns = <50000>;
+			opp-microvolt = <900000>;
+			clock-latency-ns = <1000000>;
+			nvmem-cells = <&vid_arm_166>;
+			nvmem-cell-names = "vid";
 		};
 
 		opp-220928000 {
 			opp-hz = /bits/ 64 <220928000>;
-			clock-latency-ns = <50000>;
+			opp-microvolt = <910000>;
+			clock-latency-ns = <1000000>;
+			nvmem-cells = <&vid_arm_222>;
+			nvmem-cell-names = "vid";
 		};
 
 		opp-331392000 {
 			opp-hz = /bits/ 64 <331392000>;
-			clock-latency-ns = <50000>;
+			opp-microvolt = <970000>;
+			clock-latency-ns = <1000000>;
+			nvmem-cells = <&vid_arm_333>;
+			nvmem-cell-names = "vid";
+		};
+
+		opp-441856000 {
+			opp-hz = /bits/ 64 <441856000>;
+			opp-microvolt = <1040000>;
+			clock-latency-ns = <1000000>;
+			nvmem-cells = <&vid_arm_444>;
+			nvmem-cell-names = "vid";
 		};
 	};
 
@@ -419,6 +450,24 @@
 				battery {
 					compatible = "sony,vita-syscon-battery";
 				};
+
+				/*
+				 * The loader starts Linux at the Vita OS's
+				 * 333 MHz level and leaves VDDA at that
+				 * level's voltage.
+				 */
+				syscon-regulator {
+					compatible = "sony,vita-syscon-regulator";
+
+					vdda: vdda {
+						regulator-name = "vdda";
+						regulator-min-microvolt = <800000>;
+						regulator-max-microvolt = <1200000>;
+						regulator-always-on;
+						nvmem-cells = <&vid_arm_333>;
+						nvmem-cell-names = "boot-vid";
+					};
+				};
 			};
 
 		};
@@ -461,6 +510,39 @@
 			clocks = <&armref>;
 			clock-names = "ref";
 			#clock-cells = <1>;
+		};
+
+		/* The VDDA voltage IDs, by ARM clock level */
+		efuse@e3104000 {
+			compatible = "sony,vita-vid";
+			reg = <0xe3104000 0x100>;
+			read-only;
+
+			nvmem-layout {
+				compatible = "fixed-layout";
+				#address-cells = <1>;
+				#size-cells = <1>;
+
+				vid_arm_444: vid@4 {
+					reg = <0x04 0x4>;
+				};
+
+				vid_arm_333: vid@8 {
+					reg = <0x08 0x4>;
+				};
+
+				vid_arm_222: vid@c {
+					reg = <0x0c 0x4>;
+				};
+
+				vid_arm_166: vid@10 {
+					reg = <0x10 0x4>;
+				};
+
+				vid_arm_111: vid@14 {
+					reg = <0x14 0x4>;
+				};
+			};
 		};
 
 		/* USB 2.0 host controllers: three EHCI 1.0 cores, one per
