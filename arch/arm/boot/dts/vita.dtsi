@@ -5,6 +5,8 @@
 
 /dts-v1/;
 
+#include <dt-bindings/clock/sony,vita-baseclk.h>
+
 / {
 	model = "PlayStation Vita";
 	compatible = "vita,vita";
@@ -31,8 +33,7 @@
 			device_type = "cpu";
 			compatible = "arm,cortex-a9";
 			reg = <0>;
-			clocks = <&cpu_clk>;
-			clock-frequency = <333000000>;
+			clocks = <&baseclk VITA_CLK_ARM>;
 			operating-points-v2 = <&cpu_opp_table>;
 		};
 
@@ -40,8 +41,7 @@
 			device_type = "cpu";
 			compatible = "arm,cortex-a9";
 			reg = <1>;
-			clocks = <&cpu_clk>;
-			clock-frequency = <333000000>;
+			clocks = <&baseclk VITA_CLK_ARM>;
 			operating-points-v2 = <&cpu_opp_table>;
 		};
 
@@ -49,8 +49,7 @@
 			device_type = "cpu";
 			compatible = "arm,cortex-a9";
 			reg = <2>;
-			clocks = <&cpu_clk>;
-			clock-frequency = <333000000>;
+			clocks = <&baseclk VITA_CLK_ARM>;
 			operating-points-v2 = <&cpu_opp_table>;
 		};
 
@@ -58,8 +57,7 @@
 			device_type = "cpu";
 			compatible = "arm,cortex-a9";
 			reg = <3>;
-			clocks = <&cpu_clk>;
-			clock-frequency = <333000000>;
+			clocks = <&baseclk VITA_CLK_ARM>;
 			operating-points-v2 = <&cpu_opp_table>;
 		};
 	};
@@ -102,32 +100,67 @@
 		      <0x1a000100 0x1000>;
 	};
 
-	cpu_clk: cpu-clock {
+	/*
+	 * The ARM clock's reference. Every selector runs at its multiplier
+	 * times this; one PCH-1000 measured 80 ppm low.
+	 */
+	armref: armref {
 		compatible = "fixed-clock";
 		#clock-cells = <0>;
-		clock-frequency = <333000000>;
-		clock-output-names = "cpu_clk";
+		clock-frequency = <27616000>;
+		clock-output-names = "armref";
 	};
 
+	/*
+	 * Selectors 1 and 3 to 7. The boot voltage is the Vita OS's for its
+	 * 333 MHz level, which is enough for these; 444 MHz and up wait for
+	 * voltage control.
+	 */
 	cpu_opp_table: opp-table {
 		compatible = "operating-points-v2";
 		opp-shared;
 
-		opp-333000000 {
-			opp-hz = /bits/ 64 <333000000>;
+		opp-41424000 {
+			opp-hz = /bits/ 64 <41424000>;
+			clock-latency-ns = <50000>;
+		};
+
+		opp-82848000 {
+			opp-hz = /bits/ 64 <82848000>;
+			clock-latency-ns = <50000>;
+		};
+
+		opp-110464000 {
+			opp-hz = /bits/ 64 <110464000>;
+			clock-latency-ns = <50000>;
+		};
+
+		opp-165696000 {
+			opp-hz = /bits/ 64 <165696000>;
+			clock-latency-ns = <50000>;
+		};
+
+		opp-220928000 {
+			opp-hz = /bits/ 64 <220928000>;
+			clock-latency-ns = <50000>;
+		};
+
+		opp-331392000 {
+			opp-hz = /bits/ 64 <331392000>;
+			clock-latency-ns = <50000>;
 		};
 	};
 
 	/*
-	 * Firmware leaves BaseClk at selector 7, divisor 0 (333 MHz nominal).
-	 * The A9 private timers run at CPU/2. Account for the inherited 1%
-	 * downspread's mean rate: 333000000 * 0.995 / 2 = 165667500 Hz.
-	 * This describes the fixed boot configuration, not a programmable PLL.
+	 * PERIPHCLK of the MPCore private block, which clocks the global and
+	 * private (TWD) timers: the ARM clock divided by two.
 	 */
 	periphclk: periphclk {
-		compatible = "fixed-clock";
+		compatible = "fixed-factor-clock";
 		#clock-cells = <0>;
-		clock-frequency = <165667500>;
+		clocks = <&baseclk VITA_CLK_ARM>;
+		clock-div = <2>;
+		clock-mult = <1>;
 		clock-output-names = "periphclk";
 	};
 
@@ -416,6 +449,14 @@
 			reg = <0xe3100000 0x1000>,
 			      <0xe3102000 0x1000>,
 			      <0xe3110000 0x1000>;
+		};
+
+		baseclk: clock-controller@e3103000 {
+			compatible = "sony,vita-baseclk";
+			reg = <0xe3103000 0x1000>;
+			clocks = <&armref>;
+			clock-names = "ref";
+			#clock-cells = <1>;
 		};
 
 		/* USB 2.0 host controllers: three EHCI 1.0 cores, one per
