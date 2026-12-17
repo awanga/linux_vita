@@ -415,6 +415,10 @@
 				syscon-rtc {
 					compatible = "vita,syscon-rtc";
 				};
+
+				battery {
+					compatible = "sony,vita-syscon-battery";
+				};
 			};
 
 		};
