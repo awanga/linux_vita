@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/power/supply/sony,vita-syscon-battery.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: PlayStation Vita battery and power input
+
+maintainers:
+  - Alfred Wanga <awanga@gmail.com>
+
+description:
+  The battery gauge and the power input (AC adapter or USB power) of the
+  PlayStation Vita, read through its system controller (Syscon).  The node
+  is a child of the Syscon node.
+
+allOf:
+  - $ref: power-supply.yaml#
+
+properties:
+  compatible:
+    const: sony,vita-syscon-battery
+
+required:
+  - compatible
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    battery {
+        compatible = "sony,vita-syscon-battery";
+    };
