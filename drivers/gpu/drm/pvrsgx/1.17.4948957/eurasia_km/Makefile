@@ -234,6 +234,10 @@ ifeq ($(SOC_FAMILY)$(SGX),vitasgx543)
 ccflags-y += -DSGX_FEATURE_MP
 ccflags-y += -DSGX_FEATURE_MP_CORE_COUNT=4
 ccflags-y += -DSGX_FEATURE_SYSTEM_CACHE
+# the console's video memory takes the system cache's 8 KB address
+# decode; in the default mode three quarters of the GPU's writes to it are
+# lost (one 64-byte line in every 256 lands)
+ccflags-y += -DPVR_SLC_8KB_ADDRESS_MODE
 # the firmware built for this driver has fast DPM initialisation and no HWPERF
 ccflags-y += -DSGX_FAST_DPM_INIT
 ccflags-y := $(filter-out -DSUPPORT_SGX_HWPERF,$(ccflags-y))
