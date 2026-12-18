@@ -48,7 +48,13 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
  */
 #define SYS_SGX_CLOCK_SPEED		 111000000
 
-#define SYS_SGX_HWRECOVERY_TIMEOUT_FREQ		(100)	// 10ms (100hz)
+/*
+ * The firmware samples for a lockup every (PDS timer / this) ticks and
+ * resets the GPU after about eight samples without progress.  At 100 Hz a
+ * tile shaded for longer than about 80 ms was reset as hung (and the frame
+ * took 1.5 s instead); at 10 Hz a 32x32 tile shades for 223 ms and more.
+ */
+#define SYS_SGX_HWRECOVERY_TIMEOUT_FREQ		(10)	// 100ms (10hz)
 #define SYS_SGX_PDS_TIMER_FREQ				(1000)	// 1ms (1000hz)
 
 /* Allow the AP latency to be overridden in the build config */
