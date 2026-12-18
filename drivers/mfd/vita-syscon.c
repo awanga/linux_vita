@@ -935,6 +935,50 @@ static int vita_syscon_reboot_notify(struct notifier_block *nb,
 	return NOTIFY_DONE;
 }
 
+/*
+ * A restart from any context, a panic included.  The reboot notifier above
+ * runs only on an orderly restart, and its transfers sleep (the bus lock,
+ * the reply interrupt), so a panic found no restart handler and halted with
+ * the console needing a long press, which loses memory: the kernel's records
+ * of the panic with it.  Send the same commands through the controller's
+ * polled transfer instead, the request line set without sleeping and a fixed
+ * delay standing in for the reply interrupt (the reply lands in the receive
+ * FIFO, which the next send drains).
+ */
+#define SYSCON_ATOMIC_REPLY_MS	50
+
+static void vita_syscon_send_atomic(struct vita_syscon *syscon, u16 cmd,
+				    u8 data)
+{
+	struct spi_controller *ctlr = syscon->spi->controller;
+	struct spi_transfer xfer = { 0 };
+	u8 tx[SYSCON_TX_HEADER_SIZE + 2];
+
+	tx[SYSCON_TX_CMD_LO] = cmd & 0xFF;
+	tx[SYSCON_TX_CMD_HI] = (cmd >> 8) & 0xFF;
+	tx[SYSCON_TX_LENGTH] = 2;
+	tx[SYSCON_TX_DATA(0)] = data;
+	syscon_calc_checksum(tx, SYSCON_TX_HEADER_SIZE + 1);
+
+	xfer.tx_buf = tx;
+	xfer.len = SYSCON_TX_HEADER_SIZE + 2;
+	gpiod_set_value(syscon->tx_gpio, 1);
+	ctlr->transfer_one(ctlr, syscon->spi, &xfer);
+	gpiod_set_value(syscon->tx_gpio, 0);
+	mdelay(SYSCON_ATOMIC_REPLY_MS);
+}
+
+static int vita_syscon_restart(struct sys_off_data *data)
+{
+	struct vita_syscon *syscon = data->cb_data;
+
+	vita_syscon_send_atomic(syscon, 0x89B, 0);	/* MSIF */
+	vita_syscon_send_atomic(syscon, 0x888, 0);	/* game card */
+	vita_syscon_send_atomic(syscon, 0x0801, 0);	/* cold reset */
+	mdelay(2000);
+	return NOTIFY_DONE;
+}
+
 static irqreturn_t vita_syscon_rx_gpio_irq_handler(int irq, void *dev_id)
 {
 	struct vita_syscon *syscon = dev_id;
@@ -1061,6 +1105,12 @@ static int vita_syscon_probe(struct spi_device *spi)
 	ret = register_reboot_notifier(&syscon->reboot_nb);
 	if (ret)
 		dev_warn(&spi->dev, "failed to register reboot notifier: %d\n", ret);
+
+	ret = devm_register_sys_off_handler(&spi->dev, SYS_OFF_MODE_RESTART,
+					    SYS_OFF_PRIO_DEFAULT,
+					    vita_syscon_restart, syscon);
+	if (ret)
+		dev_warn(&spi->dev, "failed to register restart handler: %d\n", ret);
 
 	ret = devm_mfd_add_devices(syscon->dev, PLATFORM_DEVID_NONE,
 				   vita_syscon_devs, ARRAY_SIZE(vita_syscon_devs),
