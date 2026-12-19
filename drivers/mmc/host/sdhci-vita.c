@@ -609,6 +609,13 @@ static int sdhci_vita_probe(struct platform_device *pdev)
 		break;
 	}
 
+	/*
+	 * The capabilities name 4096-byte blocks, a value the specification
+	 * reserves; take the 512 bytes the core would fall back to.
+	 */
+	sdhci_read_caps(host);
+	host->caps &= ~SDHCI_MAX_BLOCK_MASK;
+
 	ret = mmc_of_parse(host->mmc);
 	if (ret)
 		goto err_free;
