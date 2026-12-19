@@ -1464,6 +1464,15 @@ static void mwifiex_uninit_sw(struct mwifiex_adapter *adapter)
 		adapter->if_ops.disable_int(adapter);
 
 	set_bit(MWIFIEX_SURPRISE_REMOVED, &adapter->work_flags);
+	/* A transmit that tested the bit just before it was set still queues
+	 * the main work; wait for every one in flight before the workqueue is
+	 * destroyed.
+	 */
+	for (i = 0; i < adapter->priv_num; i++) {
+		priv = adapter->priv[i];
+		if (priv->netdev)
+			netif_tx_disable(priv->netdev);
+	}
 	mwifiex_terminate_workqueue(adapter);
 	adapter->int_status = 0;
 
