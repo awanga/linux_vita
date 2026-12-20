@@ -298,6 +298,8 @@
 		sdif0: mmc@e0b00000 {
 			compatible = "sony,cxd5315-sdhci";
 			reg = <0xe0b00000 0x1000>;
+			clocks = <&pervasive_clk CXD5315_PCLK_SDIF0>;
+			resets = <&reset 40>;
 			sony,bus-index = <0>;
 			interrupts = <GIC_SPI 188 IRQ_TYPE_LEVEL_HIGH>;
 			status = "disabled";
@@ -306,6 +308,8 @@
 		sdif1: mmc@e0c00000 {
 			compatible = "sony,cxd5315-sdhci";
 			reg = <0xe0c00000 0x1000>;
+			clocks = <&pervasive_clk CXD5315_PCLK_SDIF1>;
+			resets = <&reset 41>;
 			sony,bus-index = <1>;
 			interrupts = <GIC_SPI 189 IRQ_TYPE_LEVEL_HIGH>;
 			status = "disabled";
@@ -314,6 +318,8 @@
 		sdif2: mmc@e0c10000 {
 			compatible = "sony,cxd5315-sdhci";
 			reg = <0xe0c10000 0x1000>;
+			clocks = <&pervasive_clk CXD5315_PCLK_SDIF2>;
+			resets = <&reset 42>;
 			#address-cells = <1>;
 			#size-cells = <0>;
 			sony,bus-index = <2>;
@@ -331,6 +337,8 @@
 		sdif3: mmc@e0c20000 {
 			compatible = "sony,cxd5315-sdhci";
 			reg = <0xe0c20000 0x1000>;
+			clocks = <&pervasive_clk CXD5315_PCLK_SDIF3>;
+			resets = <&reset 43>;
 			sony,bus-index = <3>;
 			interrupts = <GIC_SPI 191 IRQ_TYPE_LEVEL_HIGH>;
 			status = "disabled";

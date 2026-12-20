@@ -35,7 +35,8 @@
 &pervasive_clk {
 	sony,clock-gate-indices = <CXD5315_PCLK_DSI0 CXD5315_PCLK_GPIO
 				    CXD5315_PCLK_SPI0 CXD5315_PCLK_UART0
-				    CXD5315_PCLK_MSIF>;
+				    CXD5315_PCLK_MSIF CXD5315_PCLK_SDIF0
+				    CXD5315_PCLK_SDIF2>;
 };
 
 &i2c0 {

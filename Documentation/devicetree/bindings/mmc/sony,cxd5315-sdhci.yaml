@@ -26,6 +26,12 @@ properties:
   interrupts:
     maxItems: 1
 
+  clocks:
+    maxItems: 1
+
+  resets:
+    maxItems: 1
+
   sony,bus-index:
     description:
       The controller's index, which selects its registers in the pervasive
@@ -43,6 +49,8 @@ required:
   - compatible
   - reg
   - interrupts
+  - clocks
+  - resets
   - sony,bus-index
 
 unevaluatedProperties: false
@@ -56,4 +64,6 @@ examples:
         reg = <0xe0b00000 0x1000>;
         sony,bus-index = <0>;
         interrupts = <GIC_SPI 188 IRQ_TYPE_LEVEL_HIGH>;
+        clocks = <&pervasive_clk 9>;
+        resets = <&reset 40>;
     };

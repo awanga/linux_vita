@@ -8,11 +8,11 @@
  *   SDIF2 (0xE0C10000) - WLAN/BT (Marvell SD8787 SDIO)
  *   SDIF3 (0xE0C20000) - microSD (SD2Vita mod)
  *
- * Clock gating and reset are managed via the "pervasive" registers:
- *   Gate:  0xE3102000 + 0xA0 + bus*4  (set bit 0 to enable)
- *   Reset: 0xE3101000 + 0xA0 + bus*4  (clear bit 0 to deassert)
+ * Each host's clock gate and reset come from the pervasive clock and reset
+ * providers.
  */
 
+#include <linux/clk.h>
 #include <linux/delay.h>
 #include <linux/err.h>
 #include <linux/io.h>
@@ -20,7 +20,7 @@
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
-
+#include <linux/reset.h>
 
 #include "sdhci.h"
 
@@ -65,39 +65,6 @@ int __weak vita_syscon_gamecard_power_on_boot(void)
  * These must be set BEFORE the SDHCI controller sends commands,
  * otherwise the I/O voltage mismatch causes all commands to time out.
  */
-static void sdhci_vita_pervasive_init(struct device *dev, u32 bus_index)
-{
-	void __iomem *gate_reg, *reset_reg;
-	u32 val;
-
-	gate_reg = devm_ioremap(dev,
-		PERVASIVE_GATE_BASE + PERVASIVE_SDIF_OFFSET + bus_index * 4, 4);
-	reset_reg = devm_ioremap(dev,
-		PERVASIVE_RESET_BASE + PERVASIVE_SDIF_OFFSET + bus_index * 4, 4);
-	if (!gate_reg || !reset_reg) {
-		dev_warn(dev, "SDIF%u: could not map pervasive regs\n", bus_index);
-		return;
-	}
-
-	/*
-	 * HW reset sequence from vita-libbaremetal:
-	 * 1. Assert reset (set bit 0 in GATE register -- yes, GATE, not RESET)
-	 * 2. Deassert reset (clear bit 0 in RESET register)
-	 * 3. Enable clock gate (set bit 0 in GATE register)
-	 */
-	val = readl(gate_reg);
-	val |= 1;
-	writel(val, gate_reg);	/* assert reset via gate reg */
-	udelay(100);
-
-	val = readl(reset_reg);
-	val &= ~1;
-	writel(val, reset_reg);	/* deassert reset */
-
-	val = readl(gate_reg);
-	val |= 1;
-	writel(val, gate_reg);	/* enable clock */
-}
 
 /**
  * sdhci_vita_reinit_host - full HW+SW reinit of an SDIF host after card power change
@@ -148,8 +115,8 @@ EXPORT_SYMBOL_GPL(sdhci_vita_suppress_irqs);
  * The running rootfs gives no reliable way to peek a controller register from
  * userspace (no guaranteed devmem applet, no debugfs node), so expose it here.
  *
- * Safe once the host is registered: sdhci_vita_pervasive_init() enables the
- * SDIF module clock at probe, independently of the card rail state.
+ * Safe once the host is registered: the probe enables the SDIF module clock,
+ * independently of the card rail state.
  *
  * Returns 0, or -ENODEV if no host is registered for that bus.
  */
@@ -480,9 +447,16 @@ static const struct sdhci_ops sdhci_vita_ops = {
 	.set_power = sdhci_vita_set_power,
 };
 
+static void sdhci_vita_reset_assert(void *rst)
+{
+	reset_control_assert(rst);
+}
+
 static int sdhci_vita_probe(struct platform_device *pdev)
 {
 	struct sdhci_host *host;
+	struct reset_control *rst;
+	struct clk *clk;
 	struct resource *iomem;
 	void __iomem *ioaddr;
 	u32 bus_index;
@@ -523,8 +497,21 @@ static int sdhci_vita_probe(struct platform_device *pdev)
 		dev_info(&pdev->dev, "game-card rail raised before init\n");
 	}
 
-	/* Enable clock and deassert reset before touching SDHCI registers */
-	sdhci_vita_pervasive_init(&pdev->dev, bus_index);
+	clk = devm_clk_get_enabled(&pdev->dev, NULL);
+	if (IS_ERR(clk))
+		return dev_err_probe(&pdev->dev, PTR_ERR(clk),
+				     "SDIF%u: no clock\n", bus_index);
+
+	rst = devm_reset_control_get_exclusive(&pdev->dev, NULL);
+	if (IS_ERR(rst))
+		return dev_err_probe(&pdev->dev, PTR_ERR(rst),
+				     "SDIF%u: no reset\n", bus_index);
+	ret = reset_control_deassert(rst);
+	if (ret)
+		return ret;
+	ret = devm_add_action_or_reset(&pdev->dev, sdhci_vita_reset_assert, rst);
+	if (ret)
+		return ret;
 
 	/* Map SDHCI registers to read diagnostics regardless of IRQ */
 	ioaddr = devm_platform_get_and_ioremap_resource(pdev, 0, &iomem);

@@ -45,7 +45,8 @@
 	sony,usb-hostmode-mask = <0x5>;
 	sony,clock-gate-indices = <CXD5315_PCLK_DSI1 CXD5315_PCLK_GPIO
 				    CXD5315_PCLK_SPI0 CXD5315_PCLK_UART0
-				    CXD5315_PCLK_MSIF>;
+				    CXD5315_PCLK_MSIF CXD5315_PCLK_SDIF0
+				    CXD5315_PCLK_SDIF1 CXD5315_PCLK_SDIF2>;
 };
 
 /* I2C1 has ADV7533 HDMI transmitter (0x38, 0x3D-0x3F) — disabled until
