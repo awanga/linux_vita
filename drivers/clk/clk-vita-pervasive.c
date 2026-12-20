@@ -43,8 +43,10 @@
  * independent of a mutable kernel command-line experiment.  The all-bus 0x7
  * case remains unvalidated and is rejected.
  *
- * The non-USB indices below are intentionally registration-only.  No DT
- * consumer is added here, and no newly exposed clock is enabled by default.
+ * Unused non-USB gates keep their firmware state: clk_disable_unused() skips
+ * them.  The SDIF gates (bit 0 at 0x0a0 + bus * 4) are taken by the SDHCI
+ * hosts.
+ *
  * The static register resolution identifies DSI0/1, GPIO, SPI0, UART0 and
  * MSIF, but does not establish instance counts for the indexed SPI/UART/audio
  * families.  Only the instances already named by the in-tree Vita DT/driver
@@ -68,7 +70,7 @@
 
 #include <dt-bindings/clock/sony,cxd5315-pervasive-clk.h>
 
-#define CXD5315_PCLK_NR		(CXD5315_PCLK_MSIF + 1)
+#define CXD5315_PCLK_NR		(CXD5315_PCLK_SDIF3 + 1)
 
 struct vita_pervasive_gate_def {
 	const char *name;
@@ -91,6 +93,10 @@ static const struct vita_pervasive_gate_def vita_pervasive_gates[CXD5315_PCLK_NR
 	[CXD5315_PCLK_SPI0] = { "spi0", 0x104 / 4, 1, false },
 	[CXD5315_PCLK_UART0] = { "uart0", 0x120 / 4, 1, false },
 	[CXD5315_PCLK_MSIF] = { "msif", 0x0b0 / 4, 1, false },
+	[CXD5315_PCLK_SDIF0] = { "sdif0", 0x0a0 / 4, 1, false },
+	[CXD5315_PCLK_SDIF1] = { "sdif1", 0x0a4 / 4, 1, false },
+	[CXD5315_PCLK_SDIF2] = { "sdif2", 0x0a8 / 4, 1, false },
+	[CXD5315_PCLK_SDIF3] = { "sdif3", 0x0ac / 4, 1, false },
 };
 
 /* Preserve the existing USB DT ABI while making omissions fail at build time. */
@@ -336,8 +342,8 @@ static int vita_pervasive_probe(struct platform_device *pdev)
 		init.name = def->name;
 		init.ops = &vita_pervasive_clk_ops;
 		/*
-		 * Non-USB gates are registration-only until consumers exist.
-		 * Preserve firmware-owned state during clk_disable_unused().
+		 * Preserve the firmware state of unused non-USB gates during
+		 * clk_disable_unused().
 		 */
 		init.flags = i > CXD5315_PCLK_USB2 ? CLK_IGNORE_UNUSED : 0;
 		init.num_parents = 0;
