@@ -65,7 +65,7 @@
 		};
 	};
 
-	memory {
+	memory@40200000 {
 		device_type = "memory";
 		reg = <0x40200000 0x1FE00000>;
 	};
