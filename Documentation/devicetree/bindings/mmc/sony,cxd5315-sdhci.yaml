@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/mmc/sony,cxd5315-sdhci.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Sony CXD5315 SD host controller
+
+maintainers:
+  - Alfred Wanga <awanga@gmail.com>
+
+description:
+  An SDHCI-compatible SD/SDIO/MMC controller (SDIF) of the Sony CXD5315
+  (PlayStation Vita) SoC.  The SoC has four.
+
+allOf:
+  - $ref: mmc-controller.yaml#
+
+properties:
+  compatible:
+    const: sony,cxd5315-sdhci
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  sony,bus-index:
+    description:
+      The controller's index, which selects its registers in the pervasive
+      block.
+    $ref: /schemas/types.yaml#/definitions/uint32
+    enum: [0, 1, 2, 3]
+
+  sony,gamecard-power-on-boot:
+    description:
+      Raise the game-card slot's supply, through the system controller,
+      before the host registers.
+    type: boolean
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - sony,bus-index
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/interrupt-controller/arm-gic.h>
+
+    mmc@e0b00000 {
+        compatible = "sony,cxd5315-sdhci";
+        reg = <0xe0b00000 0x1000>;
+        sony,bus-index = <0>;
+        interrupts = <GIC_SPI 188 IRQ_TYPE_LEVEL_HIGH>;
+    };
