@@ -25,6 +25,9 @@ properties:
               - ti,omap4430-gpu # Rev 120
           - const: img,powervr-sgx540
       - items:
+          - const: sony,cxd5315-gpu # MP4 Rev 216
+          - const: img,powervr-sgx543
+      - items:
           - enum:
               - allwinner,sun6i-a31-gpu # MP2 Rev 115
               - ti,omap4470-gpu # MP1 Rev 112
