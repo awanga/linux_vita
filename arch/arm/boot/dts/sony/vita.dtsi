@@ -467,8 +467,8 @@
 
 		};
 
-		reset: reset@e3101000 {
-			compatible = "vita,reset";
+		reset: reset-controller@e3101000 {
+			compatible = "sony,cxd5315-reset";
 			#reset-cells = <1>;
 			reg = <0xe3101000 0x1000>;
 		};

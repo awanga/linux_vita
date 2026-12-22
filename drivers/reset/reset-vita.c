@@ -114,7 +114,7 @@ static int vita_reset_probe(struct platform_device *pdev)
 }
 
 static const struct of_device_id vita_reset_of_match[] = {
-	{ .compatible = "vita,reset" },
+	{ .compatible = "sony,cxd5315-reset" },
 	{ /* sentinel */ }
 };
 MODULE_DEVICE_TABLE(of, vita_reset_of_match);
