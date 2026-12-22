@@ -79,7 +79,7 @@ int sdhci_vita_read_present_state(int bus_index, u32 *state);
 bool sdhci_vita_host_ready(int bus_index);
 int vita_syscon_gamecard_power_on_boot(void);
 
-/* WLAN power helpers -- used by pwrseq-vita-wlan and sysfs */
+/* WLAN power helpers -- used by pwrseq-vita-wlan */
 int vita_syscon_wlan_power_on(struct vita_syscon *syscon);
 int vita_syscon_wlan_power_off(struct vita_syscon *syscon);
 

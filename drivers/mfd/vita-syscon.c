@@ -188,9 +188,6 @@ static int vita_clockgen_wlanbt_disable(struct vita_syscon *syscon)
  *   2. Power on wireless via Ernie (cmd 0x88A)
  *   3. De-assert WLANBT reset via Ernie (cmd 0x88F)
  *
- * Does NOT touch SDHCI registers — the caller (pwrseq or sysfs)
- * is responsible for SDHCI controller re-init.
- *
  * Returns 0 on success, negative errno on failure.
  */
 int vita_syscon_wlan_power_on(struct vita_syscon *syscon)
@@ -285,64 +282,6 @@ out:
 	return ret;
 }
 EXPORT_SYMBOL_GPL(vita_syscon_wlan_power_off);
-
-static ssize_t wlan_power_show(struct device *dev,
-			       struct device_attribute *attr, char *buf)
-{
-	struct vita_syscon *syscon = dev_get_drvdata(dev);
-
-	return sysfs_emit(buf, "%d\n", syscon->wlan_power);
-}
-
-static ssize_t wlan_power_store(struct device *dev,
-				struct device_attribute *attr,
-				const char *buf, size_t count)
-{
-	struct vita_syscon *syscon = dev_get_drvdata(dev);
-	unsigned int val;
-	int ret;
-
-	ret = kstrtouint(buf, 0, &val);
-	if (ret)
-		return ret;
-
-	val = !!val;
-
-	if (val == syscon->wlan_power)
-		return count;
-
-	if (val) {
-		/* Disable SDIF2 interrupts to prevent premature MMC detect */
-		{
-			void __iomem *sdif2 = ioremap(0xE0C10000, 0x100);
-			if (sdif2) {
-				writel(0, sdif2 + 0x34);  /* SDHCI_INT_ENABLE */
-				writel(0, sdif2 + 0x38);  /* SDHCI_SIGNAL_ENABLE */
-				writel(0xFFFFFFFF, sdif2 + 0x30);  /* Clear pending */
-				iounmap(sdif2);
-			}
-		}
-
-		/* Power on via shared helpers (clockgen + Ernie) */
-		ret = vita_syscon_wlan_power_on(syscon);
-		if (ret)
-			return ret;
-
-		/* SDHCI re-init (pervasive teardown/rebuild, 1.8V I/O) */
-		sdhci_vita_reinit_host(2);
-
-		/* Trigger MMC rescan -- MMC core sends CMD5 etc */
-		sdhci_vita_trigger_rescan(2);
-	} else {
-		ret = vita_syscon_wlan_power_off(syscon);
-		if (ret)
-			return ret;
-	}
-
-	return count;
-}
-
-static DEVICE_ATTR_RW(wlan_power);
 
 /*
  * PSTV external USB 5 V rail.
@@ -590,7 +529,6 @@ static ssize_t gamecard_power_show(struct device *dev,
 static DEVICE_ATTR_RW(gamecard_power);
 
 static struct attribute *vita_syscon_attrs[] = {
-	&dev_attr_wlan_power.attr,
 	&dev_attr_dolce_usb_power.attr,
 	&dev_attr_gamecard_power.attr,
 	NULL,
