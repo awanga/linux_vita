@@ -520,7 +520,7 @@ EXPORT_SYMBOL_GPL(vita_syscon_gamecard_power_on_boot);
  *
  * Write 1 to power the rail on and re-initialise/rescan SDIF1; write 0 to
  * power it off. The lever performs no block-device I/O, so it cannot modify
- * media. Boards that declare vita,gamecard-power-on-boot take this same
+ * media. Boards that declare sony,gamecard-power-on-boot take this same
  * route during probe; boards that do not leave the slot unpowered until
  * this lever is used.
  *
