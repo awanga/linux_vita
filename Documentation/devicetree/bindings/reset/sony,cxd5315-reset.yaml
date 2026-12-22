@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/reset/sony,cxd5315-reset.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Sony CXD5315 pervasive reset controller
+
+maintainers:
+  - Alfred Wanga <awanga@gmail.com>
+
+description: |
+  The reset page of the Sony CXD5315 (PlayStation Vita) pervasive block:
+  one 32-bit register per device, a set bit holding that part of the device
+  in reset.  The specifier's one cell is the register index (offset / 4) in
+  bits 15:0 and the mask of the bits to drive in bits 31:16; a mask of zero
+  means bit 0.
+
+properties:
+  compatible:
+    const: sony,cxd5315-reset
+
+  reg:
+    maxItems: 1
+
+  "#reset-cells":
+    const: 1
+
+required:
+  - compatible
+  - reg
+  - "#reset-cells"
+
+additionalProperties: false
+
+examples:
+  - |
+    reset-controller@e3101000 {
+        compatible = "sony,cxd5315-reset";
+        reg = <0xe3101000 0x1000>;
+        #reset-cells = <1>;
+    };
