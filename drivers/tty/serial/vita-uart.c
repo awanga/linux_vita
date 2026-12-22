@@ -305,7 +305,7 @@ static int __init vita_early_console_setup(struct earlycon_device *device,
 	return 0;
 }
 
-OF_EARLYCON_DECLARE(vita, "vita,vita-uart-earlycon", vita_early_console_setup);
+OF_EARLYCON_DECLARE(vita, "sony,cxd5315-uart", vita_early_console_setup);
 
 #else
 #define VITA_SERIAL_CONSOLE NULL
@@ -395,7 +395,7 @@ static int vita_serial_probe(struct platform_device *pdev)
 
 #ifdef CONFIG_OF
 static const struct of_device_id vita_match[] = {
-	{ .compatible = "vita,vita-uart", },
+	{ .compatible = "sony,cxd5315-uart", },
 	{},
 };
 #endif

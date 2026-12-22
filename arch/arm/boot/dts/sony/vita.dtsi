@@ -213,7 +213,7 @@
 		ranges;
 
 		uart0: serial@e2030000 {
-			compatible = "vita,vita-uart";
+			compatible = "sony,cxd5315-uart";
 			reg = <0xe2030000 0x10000>;
 		};
 
