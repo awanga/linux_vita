@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/usb/sony,cxd5315-ohci.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Sony CXD5315 OHCI companion controller
+
+maintainers:
+  - Alfred Wanga <awanga@gmail.com>
+
+description: |
+  The OHCI 1.0 full- and low-speed companion of a Sony CXD5315 USB bus, in
+  the same register page as the bus's EHCI host.  Its registers decode only
+  while that EHCI host is running, which sony,ehci names.  Only the
+  PlayStation TV routes a socket to one.
+
+properties:
+  compatible:
+    const: sony,cxd5315-ohci
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  sony,ehci:
+    description: The EHCI host of the same bus.
+    $ref: /schemas/types.yaml#/definitions/phandle
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - sony,ehci
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/interrupt-controller/arm-gic.h>
+
+    usb@e40e0200 {
+        compatible = "sony,cxd5315-ohci";
+        reg = <0xe40e0200 0x100>;
+        interrupts = <GIC_SPI 113 IRQ_TYPE_LEVEL_HIGH>;
+        sony,ehci = <&ehci0>;
+    };

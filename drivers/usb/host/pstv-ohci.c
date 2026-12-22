@@ -258,9 +258,9 @@ static int pstv_ohci_probe(struct platform_device *pdev)
 	if (irq < 0)
 		return irq;
 
-	np = of_parse_phandle(dev->of_node, "vita,ehci", 0);
+	np = of_parse_phandle(dev->of_node, "sony,ehci", 0);
 	if (!np)
-		return dev_err_probe(dev, -EINVAL, "no vita,ehci phandle\n");
+		return dev_err_probe(dev, -EINVAL, "no sony,ehci phandle\n");
 	ehci_pdev = of_find_device_by_node(np);
 	of_node_put(np);
 	if (!ehci_pdev)
@@ -424,7 +424,7 @@ static const struct dev_pm_ops pstv_ohci_pm_ops = {
 };
 
 static const struct of_device_id pstv_ohci_of_match[] = {
-	{ .compatible = "vita,pstv-ohci" },
+	{ .compatible = "sony,cxd5315-ohci" },
 	{ }
 };
 MODULE_DEVICE_TABLE(of, pstv_ohci_of_match);

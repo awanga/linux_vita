@@ -582,11 +582,11 @@
 		 * Its driver refuses to read this window until ehci0 is
 		 * bound, running and advancing frames.
 		 */
-		ohci0: ohci@e40e0200 {
-			compatible = "vita,pstv-ohci";
+		ohci0: usb@e40e0200 {
+			compatible = "sony,cxd5315-ohci";
 			reg = <0xe40e0200 0x100>;
 			interrupts = <GIC_SPI 113 IRQ_TYPE_LEVEL_HIGH>;
-			vita,ehci = <&ehci0>;
+			sony,ehci = <&ehci0>;
 			status = "disabled";
 		};
 
