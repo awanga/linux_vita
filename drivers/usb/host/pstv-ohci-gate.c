@@ -96,11 +96,11 @@ static int gate_acquire(void *ctx)
 	int ret, port;
 
 	/* Only the PSTV DT has this node and its bus-zero phandle. */
-	power = of_find_compatible_node(NULL, NULL, "vita,dolce-usb-power");
+	power = of_find_compatible_node(NULL, NULL, "sony,vita-dolce-usb-power");
 	if (!power)
 		return -ENODEV;
 	np = of_device_is_available(power) ?
-		of_parse_phandle(power, "vita,ehci", 0) : NULL;
+		of_parse_phandle(power, "sony,ehci", 0) : NULL;
 	of_node_put(power);
 	if (!np)
 		return -ENODEV;

@@ -119,9 +119,9 @@
 	 * which this node's driver does once &ehci0 has finished probing.
 	 */
 	usb0_power: usb0-power {
-		compatible = "vita,dolce-usb-power";
-		vita,syscon = <&syscon>;
-		vita,ehci = <&ehci0>;
+		compatible = "sony,vita-dolce-usb-power";
+		sony,syscon = <&syscon>;
+		sony,ehci = <&ehci0>;
 		enable-gpios = <&gpio1 3 GPIO_ACTIVE_HIGH>;
 	};
 };

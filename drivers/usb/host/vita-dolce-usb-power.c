@@ -21,7 +21,7 @@
  *
  * Note that a bound EHCI controller does not by itself mean the SoC core
  * behind it is in host mode: clk-vita-pervasive only performs the host-mode
- * latch for buses named in its board-owned vita,usb-hostmode-mask property,
+ * latch for buses named in its board-owned sony,usb-hostmode-mask property,
  * and bus 0 is not in the safe default.  Powering the socket on a bus left
  * in device mode is harmless -- the port is simply dead -- but it is why the
  * PSTV board selects bus 0.
@@ -63,7 +63,7 @@ static struct vita_syscon *vita_dolce_usb_get_syscon(struct device *dev)
 	struct device *syscon_dev;
 	struct vita_syscon *syscon = NULL;
 
-	syscon_np = of_parse_phandle(dev->of_node, "vita,syscon", 0);
+	syscon_np = of_parse_phandle(dev->of_node, "sony,syscon", 0);
 	if (!syscon_np)
 		return ERR_PTR(-EINVAL);
 
@@ -115,7 +115,7 @@ static int vita_dolce_usb_link_ehci(struct device *dev)
 	struct usb_hcd *hcd;
 	int ret = 0;
 
-	ehci_np = of_parse_phandle(dev->of_node, "vita,ehci", 0);
+	ehci_np = of_parse_phandle(dev->of_node, "sony,ehci", 0);
 	if (!ehci_np)
 		return -EINVAL;
 
@@ -201,7 +201,7 @@ static int vita_dolce_usb_power_probe(struct platform_device *pdev)
 	vbus->syscon = vita_dolce_usb_get_syscon(dev);
 	if (IS_ERR(vbus->syscon))
 		return dev_err_probe(dev, PTR_ERR(vbus->syscon),
-				     "no vita,syscon\n");
+				     "no sony,syscon\n");
 
 	ret = vita_dolce_usb_link_ehci(dev);
 	if (ret)
@@ -246,7 +246,7 @@ static void vita_dolce_usb_power_shutdown(struct platform_device *pdev)
 }
 
 static const struct of_device_id vita_dolce_usb_power_of_match[] = {
-	{ .compatible = "vita,dolce-usb-power" },
+	{ .compatible = "sony,vita-dolce-usb-power" },
 	{ }
 };
 MODULE_DEVICE_TABLE(of, vita_dolce_usb_power_of_match);
