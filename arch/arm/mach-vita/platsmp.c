@@ -59,4 +59,4 @@ static const struct smp_operations vita_smp_ops __initconst = {
 	.smp_prepare_cpus	= vita_smp_prepare_cpus,
 	.smp_boot_secondary	= vita_smp_boot_secondary,
 };
-CPU_METHOD_OF_DECLARE(vita_smp, "vita,smp", &vita_smp_ops);
+CPU_METHOD_OF_DECLARE(vita_smp, "sony,cxd5315-smp", &vita_smp_ops);
