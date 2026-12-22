@@ -120,7 +120,7 @@ static const struct mmc_pwrseq_ops mmc_pwrseq_vita_wlan_ops = {
 };
 
 static const struct of_device_id mmc_pwrseq_vita_wlan_of_match[] = {
-	{ .compatible = "vita,pwrseq-wlan" },
+	{ .compatible = "sony,vita-pwrseq-wlan" },
 	{ /* sentinel */ },
 };
 MODULE_DEVICE_TABLE(of, mmc_pwrseq_vita_wlan_of_match);
@@ -138,12 +138,12 @@ static int mmc_pwrseq_vita_wlan_probe(struct platform_device *pdev)
 		return -ENOMEM;
 
 	/*
-	 * Look up the vita,syscon phandle to get the syscon struct.
+	 * Look up the sony,syscon phandle to get the syscon struct.
 	 * The syscon driver stores it as SPI driver data.
 	 */
-	syscon_np = of_parse_phandle(dev->of_node, "vita,syscon", 0);
+	syscon_np = of_parse_phandle(dev->of_node, "sony,syscon", 0);
 	if (!syscon_np) {
-		dev_err(dev, "missing vita,syscon phandle\n");
+		dev_err(dev, "missing sony,syscon phandle\n");
 		return -EINVAL;
 	}
 

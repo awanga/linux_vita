@@ -610,8 +610,8 @@
 	};
 
 	wlan_pwrseq: wlan-pwrseq {
-		compatible = "vita,pwrseq-wlan";
-		vita,syscon = <&syscon>;
+		compatible = "sony,vita-pwrseq-wlan";
+		sony,syscon = <&syscon>;
 	};
 
 	leds {
