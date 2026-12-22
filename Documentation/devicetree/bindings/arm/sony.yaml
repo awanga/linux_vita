@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/arm/sony.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Sony CXD5315 (PlayStation Vita) platforms
+
+maintainers:
+  - Alfred Wanga <awanga@gmail.com>
+
+properties:
+  $nodename:
+    const: "/"
+  compatible:
+    items:
+      - enum:
+          - sony,pch-1000 # PlayStation Vita, OLED
+          - sony,pch-2000 # PlayStation Vita, LCD
+          - sony,vte-1000 # PlayStation TV
+      - const: sony,cxd5315
+
+additionalProperties: true
+
+...
