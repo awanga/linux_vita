@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/mmc/sony,vita-pwrseq-wlan.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: PlayStation Vita Wi-Fi module power sequence
+
+maintainers:
+  - Alfred Wanga <awanga@gmail.com>
+
+description:
+  Powers the PlayStation Vita's SDIO Wi-Fi module through the system
+  controller.  The SD host names this node in its mmc-pwrseq property.
+
+properties:
+  compatible:
+    const: sony,vita-pwrseq-wlan
+
+  sony,syscon:
+    description: The system controller that switches the module's supply.
+    $ref: /schemas/types.yaml#/definitions/phandle
+
+required:
+  - compatible
+  - sony,syscon
+
+additionalProperties: false
+
+examples:
+  - |
+    wlan-pwrseq {
+        compatible = "sony,vita-pwrseq-wlan";
+        sony,syscon = <&syscon>;
+    };
