@@ -212,7 +212,7 @@ static void vita_spi_shutdown(struct platform_device *pdev)
 }
 
 static const struct of_device_id vita_spi_match[] = {
-	{ .compatible = "vita,spi", },
+	{ .compatible = "sony,cxd5315-spi", },
 	{}
 };
 MODULE_DEVICE_TABLE(of, vita_spi_match);
