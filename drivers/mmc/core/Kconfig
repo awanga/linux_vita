@@ -25,12 +25,11 @@ config PWRSEQ_SD8787
 
 config PWRSEQ_VITA_WLAN
 	bool "PS Vita SD8787 WiFi power sequencing"
-	depends on OF && MFD_VITA_SYSCON && MMC_SDHCI_VITA
+	depends on OF && MFD_VITA_SYSCON
 	help
 	  Power sequence driver for the PS Vita's Marvell SD8787 WiFi module.
 	  This handles the multi-step power-on sequence through the Ernie
-	  syscon (SPI) and clockgen (I2C), followed by SDHCI controller
-	  re-initialization.  Must be built-in (not a module) because it
+	  syscon (SPI) and clockgen (I2C).  Must be built-in (not a module) because it
 	  holds a direct pointer to the syscon driver data.
 
 	  If unsure, say N.
