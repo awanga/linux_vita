@@ -127,6 +127,6 @@
 };
 
 &display1 {
-	vita,panel-type = "hdmi";
+	sony,panel-type = "hdmi";
 	status = "okay";
 };

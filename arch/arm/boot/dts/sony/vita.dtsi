@@ -251,30 +251,30 @@
 		 * call, not by a clock or regulator.
 		 */
 		display0: display@e5020000 {
-			compatible = "vita,iftu-display";
+			compatible = "sony,cxd5315-iftu";
 			reg = <0xe5020000 0x2000>,
 			      <0xe5022000 0x1000>,
 			      <0xe5050000 0x1000>;
 			reg-names = "plane", "creg", "dsi";
 			interrupts = <GIC_SPI 181 IRQ_TYPE_LEVEL_HIGH>;
 			memory-region = <&scanout_pool>;
-			vita,width = <960>;
-			vita,height = <544>;
+			sony,width = <960>;
+			sony,height = <544>;
 			status = "disabled";
 		};
 
 		display1: display@e5030000 {
-			compatible = "vita,iftu-display";
+			compatible = "sony,cxd5315-iftu";
 			reg = <0xe5030000 0x2000>,
 			      <0xe5032000 0x1000>,
 			      <0xe5060000 0x1000>;
 			reg-names = "plane", "creg", "dsi";
 			interrupts = <GIC_SPI 178 IRQ_TYPE_LEVEL_HIGH>;
 			memory-region = <&scanout_pool>;
-			vita,width = <1280>;
-			vita,height = <720>;
-			vita,dst-x = <26>;
-			vita,dst-y = <15>;
+			sony,width = <1280>;
+			sony,height = <720>;
+			sony,dst-x = <26>;
+			sony,dst-y = <15>;
 			status = "disabled";
 		};
 

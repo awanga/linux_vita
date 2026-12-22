@@ -904,11 +904,11 @@ static int vita_drm_probe(struct platform_device *pdev)
 	vdev->width = 960;
 	vdev->height = 544;
 	vdev->panel = VITA_PANEL_OLED;
-	of_property_read_u32(np, "vita,width", &vdev->width);
-	of_property_read_u32(np, "vita,height", &vdev->height);
-	of_property_read_u32(np, "vita,dst-x", &vdev->dst_x);
-	of_property_read_u32(np, "vita,dst-y", &vdev->dst_y);
-	if (!of_property_read_string(np, "vita,panel-type", &panel_str)) {
+	of_property_read_u32(np, "sony,width", &vdev->width);
+	of_property_read_u32(np, "sony,height", &vdev->height);
+	of_property_read_u32(np, "sony,dst-x", &vdev->dst_x);
+	of_property_read_u32(np, "sony,dst-y", &vdev->dst_y);
+	if (!of_property_read_string(np, "sony,panel-type", &panel_str)) {
 		if (!strcmp(panel_str, "lcd"))
 			vdev->panel = VITA_PANEL_LCD;
 		else if (!strcmp(panel_str, "hdmi"))
@@ -1034,7 +1034,7 @@ static void vita_drm_shutdown(struct platform_device *pdev)
 }
 
 static const struct of_device_id vita_drm_of_match[] = {
-	{ .compatible = "vita,iftu-display" },
+	{ .compatible = "sony,cxd5315-iftu" },
 	{ /* sentinel */ }
 };
 MODULE_DEVICE_TABLE(of, vita_drm_of_match);

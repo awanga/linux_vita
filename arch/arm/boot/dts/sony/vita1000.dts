@@ -61,6 +61,6 @@
 };
 
 &display0 {
-	vita,panel-type = "oled";
+	sony,panel-type = "oled";
 	status = "okay";
 };

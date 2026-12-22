@@ -37,6 +37,6 @@
 };
 
 &display0 {
-	vita,panel-type = "lcd";
+	sony,panel-type = "lcd";
 	status = "okay";
 };
