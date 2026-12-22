@@ -121,7 +121,7 @@
 	 * latency covers the Syscon voltage command, an estimate.
 	 */
 	cpu_opp_table: opp-table {
-		compatible = "sony,vita-operating-points";
+		compatible = "sony,cxd5315-operating-points";
 		opp-shared;
 
 		opp-41424000 {
