@@ -224,7 +224,7 @@ static struct platform_driver vita_cpufreq_platdrv = {
 };
 
 static const struct of_device_id vita_cpufreq_machines[] = {
-	{ .compatible = "vita,vita" },
+	{ .compatible = "sony,cxd5315" },
 	{ }
 };
 MODULE_DEVICE_TABLE(of, vita_cpufreq_machines);

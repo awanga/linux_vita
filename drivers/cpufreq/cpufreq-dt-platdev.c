@@ -173,6 +173,8 @@ static const struct of_device_id blocklist[] __initconst = {
 	{ .compatible = "qcom,sm8450", },
 	{ .compatible = "qcom,sm8550", },
 
+	{ .compatible = "sony,cxd5315", },
+
 	{ .compatible = "st,stih407", },
 	{ .compatible = "st,stih410", },
 	{ .compatible = "st,stih418", },
@@ -184,8 +186,6 @@ static const struct of_device_id blocklist[] __initconst = {
 	{ .compatible = "ti,am625", },
 	{ .compatible = "ti,am62a7", },
 	{ .compatible = "ti,am62p5", },
-
-	{ .compatible = "vita,vita", },
 
 	{ .compatible = "qcom,ipq5332", },
 	{ .compatible = "qcom,ipq6018", },

@@ -14,7 +14,7 @@
 #include <asm/mach/arch.h>
 
 static const char * const vita_dt_compat[] = {
-	"vita,vita",
+	"sony,cxd5315",
 	NULL,
 };
 

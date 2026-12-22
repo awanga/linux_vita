@@ -12,6 +12,8 @@
 #include "vita.dtsi"
 
 / {
+	compatible = "sony,pch-1000", "sony,cxd5315";
+
 	chosen {
 		bootargs = "earlyprintk keep_bootcon console=tty0 console=ttyS0,115200 panic=30 net.ifnames=0";
 

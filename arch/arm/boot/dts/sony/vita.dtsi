@@ -9,7 +9,6 @@
 
 / {
 	model = "PlayStation Vita";
-	compatible = "vita,vita";
 
 	#address-cells = <1>;
 	#size-cells = <1>;
