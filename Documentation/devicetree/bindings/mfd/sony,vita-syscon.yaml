@@ -1,0 +1,128 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/mfd/sony,vita-syscon.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: PlayStation Vita system controller
+
+maintainers:
+  - Alfred Wanga <awanga@gmail.com>
+
+description: |
+  The PlayStation Vita's system controller (Syscon, "Ernie"), a
+  microcontroller on the SoC's SPI bus.  It reads the buttons, the touch
+  panels, the real-time clock and the battery, and switches the board's
+  supplies.  A transfer starts on the TX line and the controller answers on
+  its interrupt line.
+
+allOf:
+  - $ref: /schemas/spi/spi-peripheral-props.yaml#
+
+properties:
+  compatible:
+    const: sony,vita-syscon
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+    description: The controller's ready line.
+
+  tx-gpios:
+    maxItems: 1
+    description: The line that starts a transfer.
+
+  "#address-cells":
+    const: 0
+
+  "#size-cells":
+    const: 0
+
+  sony,clockgen-i2c:
+    description:
+      The I2C bus of the clock generator that clocks the Wi-Fi module.
+    $ref: /schemas/types.yaml#/definitions/phandle
+
+  syscon-ts:
+    type: object
+    additionalProperties: false
+    description: The front and rear touch panels.
+    properties:
+      compatible:
+        const: sony,vita-syscon-ts
+      status: true
+    required:
+      - compatible
+
+  syscon-buttons:
+    type: object
+    additionalProperties: false
+    description: The buttons and analogue sticks.
+    properties:
+      compatible:
+        const: sony,vita-syscon-buttons
+    required:
+      - compatible
+
+  syscon-rtc:
+    type: object
+    additionalProperties: false
+    description: The real-time clock.
+    properties:
+      compatible:
+        const: sony,vita-syscon-rtc
+    required:
+      - compatible
+
+  battery:
+    $ref: /schemas/power/supply/sony,vita-syscon-battery.yaml#
+
+  syscon-regulator:
+    $ref: /schemas/regulator/sony,vita-syscon-regulator.yaml#
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - tx-gpios
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/gpio/gpio.h>
+    #include <dt-bindings/interrupt-controller/irq.h>
+
+    spi {
+        #address-cells = <1>;
+        #size-cells = <0>;
+
+        system-controller@0 {
+            compatible = "sony,vita-syscon";
+            reg = <0>;
+            #address-cells = <0>;
+            #size-cells = <0>;
+            sony,clockgen-i2c = <&i2c0>;
+            interrupt-parent = <&gpio0>;
+            interrupts = <4 IRQ_TYPE_EDGE_FALLING>;
+            tx-gpios = <&gpio0 3 GPIO_ACTIVE_LOW>;
+
+            syscon-ts {
+                compatible = "sony,vita-syscon-ts";
+            };
+
+            syscon-buttons {
+                compatible = "sony,vita-syscon-buttons";
+            };
+
+            syscon-rtc {
+                compatible = "sony,vita-syscon-rtc";
+            };
+
+            battery {
+                compatible = "sony,vita-syscon-battery";
+            };
+        };
+    };
