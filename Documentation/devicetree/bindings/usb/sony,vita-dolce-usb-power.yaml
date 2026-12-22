@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/usb/sony,vita-dolce-usb-power.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: PlayStation TV external USB port power
+
+maintainers:
+  - Alfred Wanga <awanga@gmail.com>
+
+description:
+  Powers the PlayStation TV's external USB Type-A port once its EHCI host
+  is running.  The port needs both the board's 5 V rail, which the system
+  controller switches, and a GPIO enable.
+
+properties:
+  compatible:
+    const: sony,vita-dolce-usb-power
+
+  sony,syscon:
+    description: The system controller that switches the 5 V rail.
+    $ref: /schemas/types.yaml#/definitions/phandle
+
+  sony,ehci:
+    description: The EHCI host behind the port.
+    $ref: /schemas/types.yaml#/definitions/phandle
+
+  enable-gpios:
+    maxItems: 1
+
+required:
+  - compatible
+  - sony,syscon
+  - sony,ehci
+  - enable-gpios
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/gpio/gpio.h>
+
+    usb0-power {
+        compatible = "sony,vita-dolce-usb-power";
+        sony,syscon = <&syscon>;
+        sony,ehci = <&ehci0>;
+        enable-gpios = <&gpio1 3 GPIO_ACTIVE_HIGH>;
+    };
