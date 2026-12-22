@@ -15,6 +15,9 @@
  * rails from the chip's voltage IDs, so a rail node names the ID it used
  * ("boot-vid"); without one, the rail's voltage is unknown until it is first
  * set, and the regulator core sets it to the rail's minimum when it registers.
+ *
+ * The game-card slot's 3.3 V supply is a switch, Syscon command 0x0888 with
+ * one byte, 1 for on.  It is off when Linux starts.
  */
 
 #include <linux/mfd/vita-syscon.h>
@@ -26,6 +29,10 @@
 #include <linux/slab.h>
 
 #define SYSCON_CMD_SET_VOLTAGE	0x088e
+#define SYSCON_CMD_SD_POWER	0x0888
+
+/* The settle the slot was brought up with, not a measured minimum */
+#define VITA_GAMECARD_ENABLE_US	800000
 
 #define VITA_RAIL_MIN_VALUE	0x4d
 #define VITA_RAIL_MAX_VALUE	0x8a
@@ -38,11 +45,13 @@ enum vita_rail {
 	VITA_RAIL_VDDC,		/* codec engine, Venezia */
 	VITA_RAIL_VDDG,		/* GPU, GPU crossbar */
 	VITA_RAIL_COUNT,
+	VITA_GAMECARD = VITA_RAIL_COUNT,
 };
 
 struct vita_syscon_regulator {
 	struct vita_syscon *syscon;
 	unsigned int value[VITA_RAIL_COUNT];	/* 0: not set yet */
+	bool gamecard_on;
 };
 
 static unsigned int vita_rail_encode(struct vita_syscon *syscon,
@@ -109,6 +118,56 @@ static const struct regulator_desc vita_rails[] = {
 	VITA_RAIL(VITA_RAIL_VDDG, "vddg"),
 };
 
+static int vita_gamecard_set(struct regulator_dev *rdev, bool on)
+{
+	struct vita_syscon_regulator *vreg = rdev_get_drvdata(rdev);
+	int ret;
+
+	/* One data byte: the length counts the checksum */
+	ret = vreg->syscon->short_command_write(vreg->syscon,
+						SYSCON_CMD_SD_POWER, on, 2);
+	if (ret)
+		return ret;
+
+	vreg->gamecard_on = on;
+	return 0;
+}
+
+static int vita_gamecard_enable(struct regulator_dev *rdev)
+{
+	return vita_gamecard_set(rdev, true);
+}
+
+static int vita_gamecard_disable(struct regulator_dev *rdev)
+{
+	return vita_gamecard_set(rdev, false);
+}
+
+static int vita_gamecard_is_enabled(struct regulator_dev *rdev)
+{
+	struct vita_syscon_regulator *vreg = rdev_get_drvdata(rdev);
+
+	return vreg->gamecard_on;
+}
+
+static const struct regulator_ops vita_gamecard_ops = {
+	.enable = vita_gamecard_enable,
+	.disable = vita_gamecard_disable,
+	.is_enabled = vita_gamecard_is_enabled,
+};
+
+static const struct regulator_desc vita_gamecard = {
+	.name = "gamecard",
+	.of_match = "gamecard",
+	.id = VITA_GAMECARD,
+	.ops = &vita_gamecard_ops,
+	.type = REGULATOR_VOLTAGE,
+	.owner = THIS_MODULE,
+	.n_voltages = 1,
+	.fixed_uV = 3300000,
+	.enable_time = VITA_GAMECARD_ENABLE_US,
+};
+
 /* The value the boot loader set a rail to, or 0 if the node does not say */
 static int vita_rail_boot_value(struct device *dev, const char *name,
 				unsigned int *value)
@@ -152,6 +211,7 @@ static int vita_syscon_regulator_probe(struct platform_device *pdev)
 {
 	struct regulator_config config = { .dev = &pdev->dev };
 	struct vita_syscon_regulator *vreg;
+	struct regulator_dev *rdev;
 	int i, ret;
 
 	vreg = devm_kzalloc(&pdev->dev, sizeof(*vreg), GFP_KERNEL);
@@ -162,8 +222,6 @@ static int vita_syscon_regulator_probe(struct platform_device *pdev)
 	config.driver_data = vreg;
 
 	for (i = 0; i < ARRAY_SIZE(vita_rails); i++) {
-		struct regulator_dev *rdev;
-
 		ret = vita_rail_boot_value(&pdev->dev, vita_rails[i].name,
 					   &vreg->value[vita_rails[i].id]);
 		if (ret)
@@ -175,6 +233,11 @@ static int vita_syscon_regulator_probe(struct platform_device *pdev)
 					     "cannot register %s\n",
 					     vita_rails[i].name);
 	}
+
+	rdev = devm_regulator_register(&pdev->dev, &vita_gamecard, &config);
+	if (IS_ERR(rdev))
+		return dev_err_probe(&pdev->dev, PTR_ERR(rdev),
+				     "cannot register gamecard\n");
 
 	return 0;
 }
@@ -188,6 +251,6 @@ static struct platform_driver vita_syscon_regulator_driver = {
 };
 module_platform_driver(vita_syscon_regulator_driver);
 
-MODULE_DESCRIPTION("PlayStation Vita Syscon core rail regulators");
+MODULE_DESCRIPTION("PlayStation Vita Syscon rail regulators");
 MODULE_LICENSE("GPL");
 MODULE_ALIAS("platform:vita-syscon-regulator");

@@ -472,6 +472,12 @@
 						nvmem-cells = <&vid_arm_333>;
 						nvmem-cell-names = "boot-vid";
 					};
+
+					vgamecard: gamecard {
+						regulator-name = "gamecard";
+						regulator-min-microvolt = <3300000>;
+						regulator-max-microvolt = <3300000>;
+					};
 				};
 			};
 

@@ -71,14 +71,6 @@ struct vita_syscon {
 	struct notifier_block reboot_nb;
 };
 
-/* From sdhci-vita.c -- called by syscon/pwrseq WiFi power sequencing */
-void sdhci_vita_suppress_irqs(int bus_index);
-void sdhci_vita_reinit_host(int bus_index);
-void sdhci_vita_trigger_rescan(int bus_index);
-int sdhci_vita_read_present_state(int bus_index, u32 *state);
-bool sdhci_vita_host_ready(int bus_index);
-int vita_syscon_gamecard_power_on_boot(void);
-
 /* WLAN power helpers -- used by pwrseq-vita-wlan */
 int vita_syscon_wlan_power_on(struct vita_syscon *syscon);
 int vita_syscon_wlan_power_off(struct vita_syscon *syscon);

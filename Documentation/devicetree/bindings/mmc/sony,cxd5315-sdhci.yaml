@@ -51,12 +51,6 @@ properties:
           - description: offset of the pad-voltage register
           - description: bit selecting 1.8 V
 
-  sony,gamecard-power-on-boot:
-    description:
-      Raise the game-card slot's supply, through the system controller,
-      before the host registers.
-    type: boolean
-
 required:
   - compatible
   - reg

@@ -65,16 +65,17 @@
  * assumes a card is always present and polls. No non-removable / broken-cd /
  * pwrseq property is needed.
  *
- * The slot rail (Ernie syscon 0x888, ksceSysconCtrlSdPower) is raised by the
- * driver before the host registers, so the MMC core's first init command
- * meets a powered card rather than burning sdhci's 10 s software timeout.
- * Nothing else raises the rail, so without this property a card stays
- * unpowered for the session. The gamecard_power sysfs attribute remains
- * available for manual control.
+ * The slot supply stays on from boot, as it did when the syscon raised it
+ * by hand: an empty slot is polled every second, and switching the supply
+ * with each poll is untried.
  * See docs/plans/2026-09-12-sdif1-gamecard-bringup.md */
 &sdif1 {
 	status = "okay";
-	sony,gamecard-power-on-boot;
+	vmmc-supply = <&vgamecard>;
+};
+
+&vgamecard {
+	regulator-always-on;
 };
 
 &sdif2 {
