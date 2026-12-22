@@ -321,7 +321,6 @@ config MMC_SDHCI_VITA
 	tristate "SDHCI support on PlayStation Vita (SDIF)"
 	depends on ARCH_VITA || COMPILE_TEST
 	depends on MMC_SDHCI
-	depends on MFD_VITA_SYSCON
 	select MFD_SYSCON
 	help
 	  This selects the SDHCI controller (SDIF) on the PlayStation Vita.
