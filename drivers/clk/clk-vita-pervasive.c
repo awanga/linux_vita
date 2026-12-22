@@ -63,9 +63,11 @@
 #include <linux/clk-provider.h>
 #include <linux/delay.h>
 #include <linux/io.h>
+#include <linux/mfd/syscon.h>
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
+#include <linux/regmap.h>
 #include <linux/spinlock.h>
 
 #include <dt-bindings/clock/sony,cxd5315-pervasive-clk.h>
@@ -109,7 +111,8 @@ struct vita_pervasive_clk {
 	struct clk_hw hw;
 	void __iomem *reg;		/* clock gate register */
 	void __iomem *reset_reg;	/* reset control register (hostmode) */
-	void __iomem *flag_reg;		/* pervasive mode flag (hostmode) */
+	struct regmap *misc;		/* pervasive misc syscon (hostmode) */
+	unsigned int flag_off;		/* mode flag offset in misc */
 	void __iomem *phy_reg;		/* PHY ready register (hostmode) */
 	u32 phy_bit;			/* ready bit in shared PHY register */
 	u32 mask;
@@ -123,14 +126,16 @@ static int vita_pervasive_clk_prepare(struct clk_hw *hw)
 {
 	struct vita_pervasive_clk *gate = to_vita_pervasive_clk(hw);
 	u32 reset_v, gate_v, flag_v;
-	int i;
+	int i, ret;
 
-	if (!gate->reset_reg || !gate->flag_reg || !gate->phy_reg)
+	if (!gate->misc)
 		return 0;	/* plain gate: nothing to latch */
 
 	reset_v = readl(gate->reset_reg);
 	gate_v = readl(gate->reg);
-	flag_v = readl(gate->flag_reg);
+	ret = regmap_read(gate->misc, gate->flag_off, &flag_v);
+	if (ret)
+		return ret;
 
 	pr_info("vita pervasive %s prepare: reset=%#x gate=%#x mode_flag=%#x\n",
 		clk_hw_get_name(hw), reset_v, gate_v, flag_v);
@@ -143,7 +148,9 @@ static int vita_pervasive_clk_prepare(struct clk_hw *hw)
 	msleep(100);
 	writel(gate_v & ~0xB, gate->reg);		/* park */
 	msleep(100);
-	writel(0, gate->flag_reg);			/* HOST MODE SELECT */
+	ret = regmap_write(gate->misc, gate->flag_off, 0);	/* HOST MODE SELECT */
+	if (ret)
+		return ret;
 	msleep(100);
 	writel((gate_v & ~0xB) | 9, gate->reg);		/* host clocks */
 	msleep(100);
@@ -201,7 +208,7 @@ static const struct clk_ops vita_pervasive_clk_ops = {
 };
 
 struct vita_pervasive {
-	void __iomem *flags_base;	/* 0xE3100000 */
+	struct regmap *misc;		/* 0xE3100000 */
 	void __iomem *gate_base;	/* 0xE3102000 */
 	void __iomem *phy_base;		/* 0xE3110000 */
 	void __iomem *reset_base;	/* 0xE3101000 (unclaimed; reset-vita owns) */
@@ -301,17 +308,18 @@ static int vita_pervasive_probe(struct platform_device *pdev)
 	if (ret)
 		return ret;
 
-	res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
-	priv->flags_base = devm_ioremap_resource(dev, res);
-	if (IS_ERR(priv->flags_base))
-		return PTR_ERR(priv->flags_base);
+	priv->misc = syscon_regmap_lookup_by_phandle(dev->of_node,
+						     "sony,pervasive-misc");
+	if (IS_ERR(priv->misc))
+		return dev_err_probe(dev, PTR_ERR(priv->misc),
+				     "no pervasive misc syscon\n");
 
-	res = platform_get_resource(pdev, IORESOURCE_MEM, 1);
+	res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
 	priv->gate_base = devm_ioremap_resource(dev, res);
 	if (IS_ERR(priv->gate_base))
 		return PTR_ERR(priv->gate_base);
 
-	res = platform_get_resource(pdev, IORESOURCE_MEM, 2);
+	res = platform_get_resource(pdev, IORESOURCE_MEM, 1);
 	priv->phy_base = devm_ioremap_resource(dev, res);
 	if (IS_ERR(priv->phy_base))
 		return PTR_ERR(priv->phy_base);
@@ -353,7 +361,8 @@ static int vita_pervasive_probe(struct platform_device *pdev)
 		priv->gates[i].lock = &priv->lock;
 		if (def->hostmode && (hostmode_mask & BIT(i))) {
 			priv->gates[i].reset_reg = priv->reset_base + 0x090 + i * 4;
-			priv->gates[i].flag_reg = priv->flags_base + 0x084 + i * 4;
+			priv->gates[i].misc = priv->misc;
+			priv->gates[i].flag_off = 0x084 + i * 4;
 			priv->gates[i].phy_reg = priv->phy_base + 0xF30;
 			priv->gates[i].phy_bit = 1U << i;
 		}

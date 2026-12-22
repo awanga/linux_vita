@@ -475,6 +475,12 @@
 
 		};
 
+		/* USB mode flags at +0x084, SD pad voltages at +0x124 */
+		pervasive_misc: syscon@e3100000 {
+			compatible = "sony,cxd5315-pervasive-misc", "syscon";
+			reg = <0xe3100000 0x1000>;
+		};
+
 		reset: reset-controller@e3101000 {
 			compatible = "sony,cxd5315-reset";
 			#reset-cells = <1>;
@@ -484,7 +490,7 @@
 		/* Pervasive clock gates.  Mirrors the reset block's register
 		 * layout (one 32-bit register per device, index = offset/4),
 		 * but a set bit enables the device's clock. */
-		pervasive_clk: clock-controller@e3100000 {
+		pervasive_clk: clock-controller@e3102000 {
 			compatible = "sony,cxd5315-pervasive-clk";
 			#clock-cells = <1>;
 			/* Optional sony,usb-hostmode-mask selects buses for the
@@ -494,17 +500,17 @@
 			 * physically available on that board.  With no list, only
 			 * the ABI-stable USB gates are registered.
 			 */
-			/* Reg 0: pervasive flags page (+0x084..0x8C USB mode
-			 * flags).  Reg 1: clk gate page (+0x090..0x98 USB
-			 * buses).  Reg 2: USB PHY page (ready bit +0xF30,
-			 * bus-2 location; buses 0/1 PHY pages unmapped).
+			/* Reg 0: clk gate page (+0x090..0x98 USB buses).
+			 * Reg 1: USB PHY page (ready bit +0xF30, bus-2
+			 * location; buses 0/1 PHY pages unmapped).  The USB
+			 * mode flags are in the pervasive misc syscon.
 			 * The reset page (0xE3101000) is intentionally not
 			 * listed: reset-vita owns that region; this driver
 			 * reaches it with an unclaimed ioremap for the
 			 * host-mode park sequence only. */
-			reg = <0xe3100000 0x1000>,
-			      <0xe3102000 0x1000>,
+			reg = <0xe3102000 0x1000>,
 			      <0xe3110000 0x1000>;
+			sony,pervasive-misc = <&pervasive_misc>;
 		};
 
 		baseclk: clock-controller@e3103000 {

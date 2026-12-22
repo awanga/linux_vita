@@ -44,6 +44,7 @@ config CLK_VITA_PERVASIVE
 	bool "PS Vita pervasive clock gates"
 	depends on ARCH_VITA || COMPILE_TEST
 	default ARCH_VITA
+	select MFD_SYSCON
 	help
 	  Support for the PS Vita pervasive clock-gate block at 0xE3102000,
 	  which gates the USB controller and other on-SoC peripherals.

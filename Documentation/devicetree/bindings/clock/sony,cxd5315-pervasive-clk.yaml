@@ -24,12 +24,16 @@ properties:
 
   reg:
     items:
-      - description: Pervasive flags page (USB mode flags)
       - description: Clock-gate page
       - description: USB PHY page
 
   "#clock-cells":
     const: 1
+
+  sony,pervasive-misc:
+    description:
+      The pervasive misc syscon, which holds the USB mode flags.
+    $ref: /schemas/types.yaml#/definitions/phandle
 
   sony,usb-hostmode-mask:
     description:
@@ -51,6 +55,7 @@ required:
   - compatible
   - reg
   - "#clock-cells"
+  - sony,pervasive-misc
 
 additionalProperties: false
 
@@ -58,11 +63,11 @@ examples:
   - |
     #include <dt-bindings/clock/sony,cxd5315-pervasive-clk.h>
 
-    clock-controller@e3100000 {
+    clock-controller@e3102000 {
         compatible = "sony,cxd5315-pervasive-clk";
-        reg = <0xe3100000 0x1000>,
-              <0xe3102000 0x1000>,
+        reg = <0xe3102000 0x1000>,
               <0xe3110000 0x1000>;
         #clock-cells = <1>;
+        sony,pervasive-misc = <&pervasive_misc>;
         sony,clock-gate-indices = <CXD5315_PCLK_GPIO CXD5315_PCLK_SPI0>;
     };
