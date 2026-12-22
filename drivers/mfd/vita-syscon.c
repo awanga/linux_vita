@@ -600,15 +600,15 @@ ATTRIBUTE_GROUPS(vita_syscon);
 static const struct mfd_cell vita_syscon_devs[] = {
 	{
 		.name = "vita-syscon-ts",
-		.of_compatible = "vita,syscon-ts"
+		.of_compatible = "sony,vita-syscon-ts"
 	},
 	{
 		.name = "vita-syscon-buttons",
-		.of_compatible = "vita,syscon-buttons"
+		.of_compatible = "sony,vita-syscon-buttons"
 	},
 	{
 		.name = "vita-syscon-rtc",
-		.of_compatible = "vita,syscon-rtc"
+		.of_compatible = "sony,vita-syscon-rtc"
 	},
 	{
 		.name = "vita-syscon-battery",
@@ -1076,7 +1076,7 @@ static int vita_syscon_probe(struct spi_device *spi)
 		struct device_node *i2c_np;
 
 		i2c_np = of_parse_phandle(spi->dev.of_node,
-					  "vita,clockgen-i2c", 0);
+					  "sony,clockgen-i2c", 0);
 		if (i2c_np) {
 			struct i2c_adapter *adap;
 
@@ -1122,7 +1122,7 @@ static int vita_syscon_probe(struct spi_device *spi)
 }
 
 static const struct of_device_id vita_syscon_of_match[] = {
-	{ .compatible = "vita,syscon" },
+	{ .compatible = "sony,vita-syscon" },
 	{}
 };
 

@@ -233,7 +233,7 @@ static int vita_syscon_buttons_probe(struct platform_device *pdev)
 }
 
 static const struct of_device_id vita_syscon_buttons_of_match[] = {
-	{ .compatible = "vita,syscon-buttons" },
+	{ .compatible = "sony,vita-syscon-buttons" },
 	{ },
 };
 MODULE_DEVICE_TABLE(of, vita_syscon_buttons_of_match);

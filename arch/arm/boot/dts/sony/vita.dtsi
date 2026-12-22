@@ -417,13 +417,13 @@
 
 			resets = <&reset 65>;
 
-			syscon: syscon@0 {
-				compatible = "vita,syscon";
+			syscon: system-controller@0 {
+				compatible = "sony,vita-syscon";
 				reg = <0>;
 				#address-cells = <0>;
 				#size-cells = <0>;
 
-				vita,clockgen-i2c = <&i2c0>;
+				sony,clockgen-i2c = <&i2c0>;
 
 				interrupt-parent = <&gpio0>;
 				interrupts = <4 IRQ_TYPE_EDGE_FALLING>;
@@ -431,15 +431,15 @@
 				tx-gpios = <&gpio0 3 GPIO_ACTIVE_LOW>;
 
 				syscon_ts: syscon-ts {
-					compatible = "vita,syscon-ts";
+					compatible = "sony,vita-syscon-ts";
 				};
 
 				syscon-buttons {
-					compatible = "vita,syscon-buttons";
+					compatible = "sony,vita-syscon-buttons";
 				};
 
 				syscon-rtc {
-					compatible = "vita,syscon-rtc";
+					compatible = "sony,vita-syscon-rtc";
 				};
 
 				battery {

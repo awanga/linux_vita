@@ -529,7 +529,7 @@ static int vita_syscon_ts_probe(struct platform_device *pdev)
 }
 
 static const struct of_device_id vita_syscon_ts_of_match[] = {
-	{ .compatible = "vita,syscon-ts" },
+	{ .compatible = "sony,vita-syscon-ts" },
 	{ },
 };
 MODULE_DEVICE_TABLE(of, vita_syscon_ts_of_match);

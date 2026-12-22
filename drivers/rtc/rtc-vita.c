@@ -78,7 +78,7 @@ static int vita_syscon_rtc_probe(struct platform_device *pdev)
 }
 
 static const struct of_device_id vita_syscon_rtc_of_match[] = {
-	{ .compatible = "vita,syscon-rtc" },
+	{ .compatible = "sony,vita-syscon-rtc" },
 	{ },
 };
 MODULE_DEVICE_TABLE(of, vita_syscon_rtc_of_match);
