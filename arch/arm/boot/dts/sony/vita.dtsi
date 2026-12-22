@@ -300,6 +300,7 @@
 			reg = <0xe0b00000 0x1000>;
 			clocks = <&pervasive_clk CXD5315_PCLK_SDIF0>;
 			resets = <&reset 40>;
+			sony,pad-voltage-1v8 = <&pervasive_misc 0x124 0>;
 			sony,bus-index = <0>;
 			interrupts = <GIC_SPI 188 IRQ_TYPE_LEVEL_HIGH>;
 			status = "disabled";
@@ -320,6 +321,7 @@
 			reg = <0xe0c10000 0x1000>;
 			clocks = <&pervasive_clk CXD5315_PCLK_SDIF2>;
 			resets = <&reset 42>;
+			sony,pad-voltage-1v8 = <&pervasive_misc 0x124 2>;
 			#address-cells = <1>;
 			#size-cells = <0>;
 			sony,bus-index = <2>;

@@ -322,6 +322,7 @@ config MMC_SDHCI_VITA
 	depends on ARCH_VITA || COMPILE_TEST
 	depends on MMC_SDHCI
 	depends on MFD_VITA_SYSCON
+	select MFD_SYSCON
 	help
 	  This selects the SDHCI controller (SDIF) on the PlayStation Vita.
 	  The Vita has 4 SDIF hosts: eMMC, game card, WLAN/BT, and microSD.

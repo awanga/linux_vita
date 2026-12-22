@@ -16,10 +16,12 @@
 #include <linux/delay.h>
 #include <linux/err.h>
 #include <linux/io.h>
+#include <linux/mfd/syscon.h>
 #include <linux/mmc/host.h>
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
+#include <linux/regmap.h>
 #include <linux/reset.h>
 
 #include "sdhci.h"
@@ -447,6 +449,27 @@ static const struct sdhci_ops sdhci_vita_ops = {
 	.set_power = sdhci_vita_set_power,
 };
 
+/* Pads left at 3.3 V time out every command to a 1.8 V card. */
+static int sdhci_vita_set_pads_1v8(struct device *dev)
+{
+	struct regmap *regmap;
+	unsigned int args[2];
+
+	regmap = syscon_regmap_lookup_by_phandle_args(dev->of_node,
+						      "sony,pad-voltage-1v8",
+						      ARRAY_SIZE(args), args);
+	if (PTR_ERR(regmap) == -ENOENT)
+		return 0;
+	if (IS_ERR(regmap))
+		return dev_err_probe(dev, PTR_ERR(regmap),
+				     "no pad-voltage syscon\n");
+	if (args[1] > 31)
+		return dev_err_probe(dev, -EINVAL, "pad-voltage bit %u\n",
+				     args[1]);
+
+	return regmap_set_bits(regmap, args[0], BIT(args[1]));
+}
+
 static void sdhci_vita_reset_assert(void *rst)
 {
 	reset_control_assert(rst);
@@ -510,6 +533,10 @@ static int sdhci_vita_probe(struct platform_device *pdev)
 	if (ret)
 		return ret;
 	ret = devm_add_action_or_reset(&pdev->dev, sdhci_vita_reset_assert, rst);
+	if (ret)
+		return ret;
+
+	ret = sdhci_vita_set_pads_1v8(&pdev->dev);
 	if (ret)
 		return ret;
 

@@ -39,6 +39,18 @@ properties:
     $ref: /schemas/types.yaml#/definitions/uint32
     enum: [0, 1, 2, 3]
 
+  sony,pad-voltage-1v8:
+    description:
+      The pervasive misc syscon, the offset of its pad-voltage register and
+      the bit in it that selects 1.8 V signalling for this controller.
+      Present on controllers whose pads run at 1.8 V.
+    $ref: /schemas/types.yaml#/definitions/phandle-array
+    items:
+      - items:
+          - description: phandle of the pervasive misc syscon
+          - description: offset of the pad-voltage register
+          - description: bit selecting 1.8 V
+
   sony,gamecard-power-on-boot:
     description:
       Raise the game-card slot's supply, through the system controller,
@@ -66,4 +78,5 @@ examples:
         interrupts = <GIC_SPI 188 IRQ_TYPE_LEVEL_HIGH>;
         clocks = <&pervasive_clk 9>;
         resets = <&reset 40>;
+        sony,pad-voltage-1v8 = <&pervasive_misc 0x124 0>;
     };
