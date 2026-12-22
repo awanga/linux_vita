@@ -8,7 +8,7 @@
 #include <dt-bindings/gpio/gpio.h>
 #include <dt-bindings/leds/common.h>
 #include <dt-bindings/interrupt-controller/arm-gic.h>
-#include <dt-bindings/clock/vita-pervasive.h>
+#include <dt-bindings/clock/sony,cxd5315-pervasive-clk.h>
 #include "vita.dtsi"
 
 / {
@@ -31,9 +31,9 @@
 
 /* Handheld display uses DSI bus 0. */
 &pervasive_clk {
-	vita,clock-gate-indices = <VITA_PCLK_DSI0 VITA_PCLK_GPIO
-				    VITA_PCLK_SPI0 VITA_PCLK_UART0
-				    VITA_PCLK_MSIF>;
+	sony,clock-gate-indices = <CXD5315_PCLK_DSI0 CXD5315_PCLK_GPIO
+				    CXD5315_PCLK_SPI0 CXD5315_PCLK_UART0
+				    CXD5315_PCLK_MSIF>;
 };
 
 &display0 {

@@ -477,12 +477,12 @@
 		 * layout (one 32-bit register per device, index = offset/4),
 		 * but a set bit enables the device's clock. */
 		pervasive_clk: clock-controller@e3100000 {
-			compatible = "vita,pervasive-clk";
+			compatible = "sony,cxd5315-pervasive-clk";
 			#clock-cells = <1>;
-			/* Optional vita,usb-hostmode-mask selects buses for the
+			/* Optional sony,usb-hostmode-mask selects buses for the
 			 * Sony host-mode park-window sequence.  Its safe default is
 			 * bus 2 only; boards must opt in explicitly.
-			 * Optional vita,clock-gate-indices lists non-USB clock IDs
+			 * Optional sony,clock-gate-indices lists non-USB clock IDs
 			 * physically available on that board.  With no list, only
 			 * the ABI-stable USB gates are registered.
 			 */
@@ -572,7 +572,7 @@
 			compatible = "generic-ehci";
 			reg = <0xe40e0000 0x100>;
 			interrupts = <GIC_SPI 114 IRQ_TYPE_LEVEL_HIGH>;
-			clocks = <&pervasive_clk VITA_PCLK_USB0>;
+			clocks = <&pervasive_clk CXD5315_PCLK_USB0>;
 			resets = <&reset ((0xf << 16) | 36)>;
 			status = "disabled";
 		};
@@ -594,7 +594,7 @@
 			compatible = "generic-ehci";
 			reg = <0xe40b0000 0x100>;
 			interrupts = <GIC_SPI 116 IRQ_TYPE_LEVEL_HIGH>;
-			clocks = <&pervasive_clk VITA_PCLK_USB1>;
+			clocks = <&pervasive_clk CXD5315_PCLK_USB1>;
 			resets = <&reset ((0xf << 16) | 37)>;
 			status = "disabled";
 		};
@@ -603,7 +603,7 @@
 			compatible = "generic-ehci";
 			reg = <0xe4020000 0x100>;
 			interrupts = <GIC_SPI 118 IRQ_TYPE_LEVEL_HIGH>;
-			clocks = <&pervasive_clk VITA_PCLK_USB2>;
+			clocks = <&pervasive_clk CXD5315_PCLK_USB2>;
 			resets = <&reset ((0xf << 16) | 38)>;
 			status = "disabled";
 		};

@@ -52,7 +52,7 @@
  * are recovered.
  *
  * Boards explicitly list available non-USB indices in
- * vita,clock-gate-indices.  This prevents a future consumer from enabling the
+ * sony,clock-gate-indices.  This prevents a future consumer from enabling the
  * handheld DSI0 gate on PSTV, where bus 0 is known to be inaccessible.  USB
  * IDs remain registered unconditionally to preserve the existing DT ABI.
  */
@@ -66,7 +66,9 @@
 #include <linux/platform_device.h>
 #include <linux/spinlock.h>
 
-#include <dt-bindings/clock/vita-pervasive.h>
+#include <dt-bindings/clock/sony,cxd5315-pervasive-clk.h>
+
+#define CXD5315_PCLK_NR		(CXD5315_PCLK_MSIF + 1)
 
 struct vita_pervasive_gate_def {
 	const char *name;
@@ -79,23 +81,23 @@ struct vita_pervasive_gate_def {
 #define VITA_USB_HOSTMODE_MASK_DEFAULT	BIT(2)
 #define VITA_USB_HOSTMODE_MASK_ALL	GENMASK(2, 0)
 
-static const struct vita_pervasive_gate_def vita_pervasive_gates[VITA_PCLK_NR] = {
-	[VITA_PCLK_USB0] = { "usb0", 0x090 / 4, 0xf, true },
-	[VITA_PCLK_USB1] = { "usb1", 0x094 / 4, 0xf, true },
-	[VITA_PCLK_USB2] = { "usb2", 0x098 / 4, 0xf, true },
-	[VITA_PCLK_DSI0] = { "dsi0", 0x080 / 4, 0xf, false },
-	[VITA_PCLK_DSI1] = { "dsi1", 0x084 / 4, 0xf, false },
-	[VITA_PCLK_GPIO] = { "gpio", 0x100 / 4, 1, false },
-	[VITA_PCLK_SPI0] = { "spi0", 0x104 / 4, 1, false },
-	[VITA_PCLK_UART0] = { "uart0", 0x120 / 4, 1, false },
-	[VITA_PCLK_MSIF] = { "msif", 0x0b0 / 4, 1, false },
+static const struct vita_pervasive_gate_def vita_pervasive_gates[CXD5315_PCLK_NR] = {
+	[CXD5315_PCLK_USB0] = { "usb0", 0x090 / 4, 0xf, true },
+	[CXD5315_PCLK_USB1] = { "usb1", 0x094 / 4, 0xf, true },
+	[CXD5315_PCLK_USB2] = { "usb2", 0x098 / 4, 0xf, true },
+	[CXD5315_PCLK_DSI0] = { "dsi0", 0x080 / 4, 0xf, false },
+	[CXD5315_PCLK_DSI1] = { "dsi1", 0x084 / 4, 0xf, false },
+	[CXD5315_PCLK_GPIO] = { "gpio", 0x100 / 4, 1, false },
+	[CXD5315_PCLK_SPI0] = { "spi0", 0x104 / 4, 1, false },
+	[CXD5315_PCLK_UART0] = { "uart0", 0x120 / 4, 1, false },
+	[CXD5315_PCLK_MSIF] = { "msif", 0x0b0 / 4, 1, false },
 };
 
 /* Preserve the existing USB DT ABI while making omissions fail at build time. */
-static_assert(VITA_PCLK_USB0 == 0);
-static_assert(VITA_PCLK_USB1 == 1);
-static_assert(VITA_PCLK_USB2 == 2);
-static_assert(VITA_PCLK_NR <= 32);
+static_assert(CXD5315_PCLK_USB0 == 0);
+static_assert(CXD5315_PCLK_USB1 == 1);
+static_assert(CXD5315_PCLK_USB2 == 2);
+static_assert(CXD5315_PCLK_NR <= 32);
 
 struct vita_pervasive_clk {
 	struct clk_hw hw;
@@ -198,7 +200,7 @@ struct vita_pervasive {
 	void __iomem *phy_base;		/* 0xE3110000 */
 	void __iomem *reset_base;	/* 0xE3101000 (unclaimed; reset-vita owns) */
 	spinlock_t lock;
-	struct vita_pervasive_clk gates[VITA_PCLK_NR];
+	struct vita_pervasive_clk gates[CXD5315_PCLK_NR];
 	struct clk_hw_onecell_data *onecell;
 };
 
@@ -208,7 +210,7 @@ static int vita_pervasive_parse_hostmode_mask(struct device *dev, u32 *mask)
 	int ret;
 
 	*mask = VITA_USB_HOSTMODE_MASK_DEFAULT;
-	ret = of_property_read_u32(dev->of_node, "vita,usb-hostmode-mask",
+	ret = of_property_read_u32(dev->of_node, "sony,usb-hostmode-mask",
 				   &value);
 	if (ret == -EINVAL)
 		return 0;
@@ -234,31 +236,31 @@ static int vita_pervasive_parse_gate_mask(struct device *dev, u32 *mask)
 	u32 id;
 
 	/* Existing USB indices are always available for ABI compatibility. */
-	*mask = GENMASK(VITA_PCLK_USB2, VITA_PCLK_USB0);
-	if (!of_property_present(dev->of_node, "vita,clock-gate-indices"))
+	*mask = GENMASK(CXD5315_PCLK_USB2, CXD5315_PCLK_USB0);
+	if (!of_property_present(dev->of_node, "sony,clock-gate-indices"))
 		return 0;
 
 	count = of_property_count_u32_elems(dev->of_node,
-					    "vita,clock-gate-indices");
+					    "sony,clock-gate-indices");
 	if (count < 0)
 		return dev_err_probe(dev, count,
 				     "failed to count clock-gate indices\n");
 	if (!count)
 		return dev_err_probe(dev, -EINVAL,
 				     "clock-gate indices list is empty\n");
-	if (count > VITA_PCLK_NR - VITA_PCLK_USB2 - 1)
+	if (count > CXD5315_PCLK_NR - CXD5315_PCLK_USB2 - 1)
 		return dev_err_probe(dev, -EINVAL,
 				     "too many non-USB clock-gate indices: %d\n",
 				     count);
 
 	for (i = 0; i < count; i++) {
 		ret = of_property_read_u32_index(dev->of_node,
-						 "vita,clock-gate-indices", i,
+						 "sony,clock-gate-indices", i,
 						 &id);
 		if (ret)
 			return dev_err_probe(dev, ret,
 					     "failed to read clock-gate index %d\n", i);
-		if (id <= VITA_PCLK_USB2 || id >= VITA_PCLK_NR)
+		if (id <= CXD5315_PCLK_USB2 || id >= CXD5315_PCLK_NR)
 			return dev_err_probe(dev, -EINVAL,
 					     "invalid non-USB clock-gate index %u\n",
 					     id);
@@ -314,15 +316,15 @@ static int vita_pervasive_probe(struct platform_device *pdev)
 		return -ENOMEM;
 
 	priv->onecell = devm_kzalloc(dev,
-				     struct_size(priv->onecell, hws, VITA_PCLK_NR),
+				     struct_size(priv->onecell, hws, CXD5315_PCLK_NR),
 				     GFP_KERNEL);
 	if (!priv->onecell)
 		return -ENOMEM;
 
 	spin_lock_init(&priv->lock);
-	priv->onecell->num = VITA_PCLK_NR;
+	priv->onecell->num = CXD5315_PCLK_NR;
 
-	for (i = 0; i < VITA_PCLK_NR; i++) {
+	for (i = 0; i < CXD5315_PCLK_NR; i++) {
 		const struct vita_pervasive_gate_def *def = &vita_pervasive_gates[i];
 		struct clk_init_data init = {};
 
@@ -337,7 +339,7 @@ static int vita_pervasive_probe(struct platform_device *pdev)
 		 * Non-USB gates are registration-only until consumers exist.
 		 * Preserve firmware-owned state during clk_disable_unused().
 		 */
-		init.flags = i > VITA_PCLK_USB2 ? CLK_IGNORE_UNUSED : 0;
+		init.flags = i > CXD5315_PCLK_USB2 ? CLK_IGNORE_UNUSED : 0;
 		init.num_parents = 0;
 
 		priv->gates[i].reg = priv->gate_base + def->idx * 4;
@@ -365,7 +367,7 @@ static int vita_pervasive_probe(struct platform_device *pdev)
 }
 
 static const struct of_device_id vita_pervasive_of_match[] = {
-	{ .compatible = "vita,pervasive-clk" },
+	{ .compatible = "sony,cxd5315-pervasive-clk" },
 	{ /* sentinel */ }
 };
 MODULE_DEVICE_TABLE(of, vita_pervasive_of_match);

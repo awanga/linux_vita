@@ -8,7 +8,7 @@
 #include <dt-bindings/gpio/gpio.h>
 #include <dt-bindings/leds/common.h>
 #include <dt-bindings/interrupt-controller/arm-gic.h>
-#include <dt-bindings/clock/vita-pervasive.h>
+#include <dt-bindings/clock/sony,cxd5315-pervasive-clk.h>
 #include "vita.dtsi"
 
 / {
@@ -42,10 +42,10 @@
  * Bus 1 has no identified PSTV attachment, and all-bus 0x7 remains unvalidated.
  */
 &pervasive_clk {
-	vita,usb-hostmode-mask = <0x5>;
-	vita,clock-gate-indices = <VITA_PCLK_DSI1 VITA_PCLK_GPIO
-				    VITA_PCLK_SPI0 VITA_PCLK_UART0
-				    VITA_PCLK_MSIF>;
+	sony,usb-hostmode-mask = <0x5>;
+	sony,clock-gate-indices = <CXD5315_PCLK_DSI1 CXD5315_PCLK_GPIO
+				    CXD5315_PCLK_SPI0 CXD5315_PCLK_UART0
+				    CXD5315_PCLK_MSIF>;
 };
 
 /* I2C1 has ADV7533 HDMI transmitter (0x38, 0x3D-0x3F) — disabled until
