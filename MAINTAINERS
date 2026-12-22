@@ -3041,6 +3041,25 @@ M:	Dinh Nguyen <dinguyen@kernel.org>
 S:	Maintained
 F:	drivers/edac/altera_edac.[ch]
 
+ARM/SONY CXD5315 (PLAYSTATION VITA) ARCHITECTURE
+M:	Alfred Wanga <awanga@gmail.com>
+L:	linux-arm-kernel@lists.infradead.org (moderated for non-subscribers)
+S:	Maintained
+F:	Documentation/devicetree/bindings/*/sony,cxd5315-*
+F:	Documentation/devicetree/bindings/*/sony,vita-*
+F:	Documentation/devicetree/bindings/arm/sony.yaml
+F:	Documentation/devicetree/bindings/power/supply/sony,vita-*
+F:	arch/arm/boot/dts/sony/pstv.dts
+F:	arch/arm/boot/dts/sony/vita*
+F:	arch/arm/configs/vita_defconfig
+F:	arch/arm/include/debug/vita.S
+F:	arch/arm/mach-vita/
+F:	drivers/*/*/*vita*
+F:	drivers/*/*vita*
+F:	drivers/gpu/drm/vita/
+F:	drivers/usb/host/pstv-ohci*
+F:	include/dt-bindings/clock/sony,cxd5315-*
+
 ARM/SPREADTRUM SoC SUPPORT
 M:	Orson Zhai <orsonzhai@gmail.com>
 M:	Baolin Wang <baolin.wang7@gmail.com>
