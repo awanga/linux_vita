@@ -251,6 +251,7 @@ properties:
           - rockchip,rk3036-smp
           - rockchip,rk3066-smp
           - socionext,milbeaut-m10v-smp
+          - sony,cxd5315-smp
           - ste,dbx500-smp
           - ti,am3352
           - ti,am4372
