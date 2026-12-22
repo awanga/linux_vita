@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
 %YAML 1.2
 ---
-$id: http://devicetree.org/schemas/timer/sony,vita-systimer.yaml#
+$id: http://devicetree.org/schemas/timer/sony,cxd5315-systimer.yaml#
 $schema: http://devicetree.org/meta-schemas/core.yaml#
 
 title: PlayStation Vita system timer
@@ -16,7 +16,7 @@ description:
 
 properties:
   compatible:
-    const: sony,vita-systimer
+    const: sony,cxd5315-systimer
 
   reg:
     maxItems: 1
@@ -35,7 +35,7 @@ additionalProperties: false
 examples:
   - |
     timer@e20b1000 {
-        compatible = "sony,vita-systimer";
+        compatible = "sony,cxd5315-systimer";
         reg = <0xe20b1000 0x1000>;
         clocks = <&systimer_src3>;
     };

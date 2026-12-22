@@ -159,4 +159,4 @@ unmap:
 	iounmap(vita_lt);
 	return ret;
 }
-TIMER_OF_DECLARE(vita_systimer, "sony,vita-systimer", vita_systimer_init);
+TIMER_OF_DECLARE(vita_systimer, "sony,cxd5315-systimer", vita_systimer_init);

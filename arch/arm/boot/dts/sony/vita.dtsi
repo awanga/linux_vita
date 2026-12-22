@@ -355,7 +355,7 @@
 		 * clocksource, sched_clock and delay timer.
 		 */
 		systimer: timer@e20b1000 {
-			compatible = "sony,vita-systimer";
+			compatible = "sony,cxd5315-systimer";
 			reg = <0xe20b1000 0x1000>;
 			clocks = <&systimer_src3>;
 		};
