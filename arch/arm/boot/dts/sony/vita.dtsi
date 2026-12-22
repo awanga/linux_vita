@@ -279,7 +279,7 @@
 		};
 
 		gpu: gpu@e8400000 {
-			compatible = "sony,vita-sgx543-216";
+			compatible = "sony,cxd5315-gpu", "img,powervr-sgx543";
 			reg = <0xe8400000 0x20000>;
 			interrupts = <GIC_SPI 20 IRQ_TYPE_LEVEL_HIGH>;
 			status = "disabled";

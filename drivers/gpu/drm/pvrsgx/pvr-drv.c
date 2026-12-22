@@ -392,7 +392,7 @@ static const struct of_device_id pvr_ids[] = {
 #endif
 
 #if defined(sony_vita_sgx543_216) || defined(sony_vita_sgx544_116)
-	{ .compatible = "sony,vita-sgx543-216", .data =  &pvr_vita, },
+	{ .compatible = "sony,cxd5315-gpu", .data =  &pvr_vita, },
 #endif
 
 #if 0
