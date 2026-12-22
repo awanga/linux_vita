@@ -50,7 +50,7 @@ static int mmc_pwrseq_vita_wlan_get_bus_index(struct mmc_host *host)
 	u32 bus_index;
 
 	if (of_property_read_u32(mmc_dev(host)->of_node,
-				 "vita,bus-index", &bus_index))
+				 "sony,bus-index", &bus_index))
 		return -EINVAL;
 	return bus_index;
 }

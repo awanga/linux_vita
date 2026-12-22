@@ -73,7 +73,7 @@
  * See docs/plans/2026-09-12-sdif1-gamecard-bringup.md */
 &sdif1 {
 	status = "okay";
-	vita,gamecard-power-on-boot;
+	sony,gamecard-power-on-boot;
 };
 
 &sdif2 {

@@ -296,27 +296,27 @@
 		 *   SDIF3: 0xDF = 223 → GIC_SPI 191
 		 */
 		sdif0: mmc@e0b00000 {
-			compatible = "vita,sdhci";
+			compatible = "sony,cxd5315-sdhci";
 			reg = <0xe0b00000 0x1000>;
-			vita,bus-index = <0>;
+			sony,bus-index = <0>;
 			interrupts = <GIC_SPI 188 IRQ_TYPE_LEVEL_HIGH>;
 			status = "disabled";
 		};
 
 		sdif1: mmc@e0c00000 {
-			compatible = "vita,sdhci";
+			compatible = "sony,cxd5315-sdhci";
 			reg = <0xe0c00000 0x1000>;
-			vita,bus-index = <1>;
+			sony,bus-index = <1>;
 			interrupts = <GIC_SPI 189 IRQ_TYPE_LEVEL_HIGH>;
 			status = "disabled";
 		};
 
 		sdif2: mmc@e0c10000 {
-			compatible = "vita,sdhci";
+			compatible = "sony,cxd5315-sdhci";
 			reg = <0xe0c10000 0x1000>;
 			#address-cells = <1>;
 			#size-cells = <0>;
-			vita,bus-index = <2>;
+			sony,bus-index = <2>;
 			interrupts = <GIC_SPI 190 IRQ_TYPE_LEVEL_HIGH>;
 			mmc-pwrseq = <&wlan_pwrseq>;
 			status = "disabled";
@@ -329,9 +329,9 @@
 		};
 
 		sdif3: mmc@e0c20000 {
-			compatible = "vita,sdhci";
+			compatible = "sony,cxd5315-sdhci";
 			reg = <0xe0c20000 0x1000>;
-			vita,bus-index = <3>;
+			sony,bus-index = <3>;
 			interrupts = <GIC_SPI 191 IRQ_TYPE_LEVEL_HIGH>;
 			status = "disabled";
 		};

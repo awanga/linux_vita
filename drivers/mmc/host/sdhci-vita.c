@@ -490,9 +490,9 @@ static int sdhci_vita_probe(struct platform_device *pdev)
 	u32 caps, present;
 	int irq, ret;
 
-	ret = of_property_read_u32(pdev->dev.of_node, "vita,bus-index", &bus_index);
+	ret = of_property_read_u32(pdev->dev.of_node, "sony,bus-index", &bus_index);
 	if (ret) {
-		dev_err(&pdev->dev, "missing vita,bus-index property\n");
+		dev_err(&pdev->dev, "missing sony,bus-index property\n");
 		return ret;
 	}
 	if (bus_index > 3) {
@@ -513,7 +513,7 @@ static int sdhci_vita_probe(struct platform_device *pdev)
 	 * repeats the unpowered first-command timeout this ordering fixes.
 	 */
 	if (of_property_read_bool(pdev->dev.of_node,
-				  "vita,gamecard-power-on-boot")) {
+				  "sony,gamecard-power-on-boot")) {
 		ret = vita_syscon_gamecard_power_on_boot();
 		if (ret) {
 			dev_err(&pdev->dev,
@@ -659,7 +659,7 @@ static void sdhci_vita_remove(struct platform_device *pdev)
 }
 
 static const struct of_device_id sdhci_vita_of_match[] = {
-	{ .compatible = "vita,sdhci" },
+	{ .compatible = "sony,cxd5315-sdhci" },
 	{}
 };
 MODULE_DEVICE_TABLE(of, sdhci_vita_of_match);
