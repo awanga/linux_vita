@@ -293,7 +293,7 @@ static void vita_gpio_remove(struct platform_device *pdev)
 }
 
 static const struct of_device_id vita_of_ids[] = {
-	{ .compatible = "vita,gpio" },
+	{ .compatible = "sony,cxd5315-gpio" },
 	{ /* sentinel */ },
 };
 MODULE_DEVICE_TABLE(of, vita_of_ids);

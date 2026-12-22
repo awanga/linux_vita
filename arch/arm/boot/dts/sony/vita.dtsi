@@ -368,9 +368,7 @@
 		};
 
 		gpio0: gpio@e20a0000 {
-			compatible = "vita,gpio";
-			#address-cells = <1>;
-			#size-cells = <1>;
+			compatible = "sony,cxd5315-gpio";
 			reg = <0xe20a0000 0x1000>;
 
 			interrupt-parent = <&gic>;
@@ -388,7 +386,6 @@
 			#interrupt-cells = <2>;
 
 			resets = <&reset 64>;
-			reset-names = "gpio0_reset";
 		};
 
 		/* Second GPIO bank.  Only pin 3 has a known consumer: on the
@@ -402,7 +399,7 @@
 		 * claimed.  Enabled per board.
 		 */
 		gpio1: gpio@e0100000 {
-			compatible = "vita,gpio";
+			compatible = "sony,cxd5315-gpio";
 			reg = <0xe0100000 0x1000>;
 
 			gpio-controller;
