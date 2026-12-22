@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/display/sony,cxd5315-iftu.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Sony CXD5315 display controller
+
+maintainers:
+  - Alfred Wanga <awanga@gmail.com>
+
+description: |
+  One display pipe of the Sony CXD5315 (PlayStation Vita) SoC: a plane
+  (scan-out) unit, its control registers and its DSI link.  It scans out
+  physically contiguous memory from a reserved region.
+
+properties:
+  compatible:
+    const: sony,cxd5315-iftu
+
+  reg:
+    items:
+      - description: Plane registers
+      - description: Control registers
+      - description: DSI link registers
+
+  reg-names:
+    items:
+      - const: plane
+      - const: creg
+      - const: dsi
+
+  interrupts:
+    maxItems: 1
+
+  memory-region:
+    maxItems: 1
+
+  sony,width:
+    description: Width of the scan-out in pixels.
+    $ref: /schemas/types.yaml#/definitions/uint32
+
+  sony,height:
+    description: Height of the scan-out in pixels.
+    $ref: /schemas/types.yaml#/definitions/uint32
+
+  sony,dst-x:
+    description: Horizontal offset of the image in the output, in pixels.
+    $ref: /schemas/types.yaml#/definitions/uint32
+
+  sony,dst-y:
+    description: Vertical offset of the image in the output, in pixels.
+    $ref: /schemas/types.yaml#/definitions/uint32
+
+  sony,panel-type:
+    description: What the pipe drives.  OLED if absent.
+    enum: [oled, lcd, hdmi]
+
+required:
+  - compatible
+  - reg
+  - reg-names
+  - interrupts
+  - memory-region
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/interrupt-controller/arm-gic.h>
+
+    display@e5020000 {
+        compatible = "sony,cxd5315-iftu";
+        reg = <0xe5020000 0x2000>,
+              <0xe5022000 0x1000>,
+              <0xe5050000 0x1000>;
+        reg-names = "plane", "creg", "dsi";
+        interrupts = <GIC_SPI 181 IRQ_TYPE_LEVEL_HIGH>;
+        memory-region = <&scanout_pool>;
+        sony,width = <960>;
+        sony,height = <544>;
+        sony,panel-type = "oled";
+    };
