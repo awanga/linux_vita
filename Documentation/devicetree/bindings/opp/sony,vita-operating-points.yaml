@@ -11,7 +11,7 @@ maintainers:
 
 description: |
   The voltage each ARM clock level needs differs from chip to chip. Each OPP
-  names the voltage ID cell (sony,vita-vid) for its level; the CPU frequency
+  names the voltage ID cell (sony,cxd5315-vid) for its level; the CPU frequency
   driver replaces the OPP's opp-microvolt with 1.38 V less that ID in 10 mV
   steps, and disables an OPP whose ID is 0.
 

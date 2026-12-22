@@ -509,7 +509,7 @@
 
 		/* The VDDA voltage IDs, by ARM clock level */
 		efuse@e3104000 {
-			compatible = "sony,vita-vid";
+			compatible = "sony,cxd5315-vid";
 			reg = <0xe3104000 0x100>;
 			read-only;
 

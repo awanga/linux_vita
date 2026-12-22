@@ -51,7 +51,7 @@ static int vita_vid_probe(struct platform_device *pdev)
 }
 
 static const struct of_device_id vita_vid_of_match[] = {
-	{ .compatible = "sony,vita-vid" },
+	{ .compatible = "sony,cxd5315-vid" },
 	{ }
 };
 MODULE_DEVICE_TABLE(of, vita_vid_of_match);
