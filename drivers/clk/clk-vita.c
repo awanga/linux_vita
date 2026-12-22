@@ -31,7 +31,7 @@
 #include <linux/slab.h>
 #include <linux/spinlock.h>
 
-#include <dt-bindings/clock/sony,vita-baseclk.h>
+#include <dt-bindings/clock/sony,cxd5315-baseclk.h>
 
 #define BASECLK_ARM_SEL		0x00
 #define BASECLK_ARM_DIV		0x04
@@ -199,7 +199,7 @@ static void __init vita_baseclk_init(struct device_node *np)
 	struct vita_arm_clk *arm;
 	int ret;
 
-	data = kzalloc(struct_size(data, hws, VITA_CLK_ARM + 1), GFP_KERNEL);
+	data = kzalloc(struct_size(data, hws, CXD5315_CLK_ARM + 1), GFP_KERNEL);
 	arm = kzalloc(sizeof(*arm), GFP_KERNEL);
 	if (!data || !arm)
 		goto err_free;
@@ -218,8 +218,8 @@ static void __init vita_baseclk_init(struct device_node *np)
 		goto err_unmap;
 	}
 
-	data->num = VITA_CLK_ARM + 1;
-	data->hws[VITA_CLK_ARM] = &arm->hw;
+	data->num = CXD5315_CLK_ARM + 1;
+	data->hws[CXD5315_CLK_ARM] = &arm->hw;
 	ret = of_clk_add_hw_provider(np, of_clk_hw_onecell_get, data);
 	if (ret) {
 		pr_err("%pOF: cannot add the clock provider: %d\n", np, ret);
@@ -234,4 +234,4 @@ err_free:
 	kfree(arm);
 	kfree(data);
 }
-CLK_OF_DECLARE(vita_baseclk, "sony,vita-baseclk", vita_baseclk_init);
+CLK_OF_DECLARE(vita_baseclk, "sony,cxd5315-baseclk", vita_baseclk_init);

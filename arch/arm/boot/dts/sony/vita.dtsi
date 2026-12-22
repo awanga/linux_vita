@@ -5,7 +5,7 @@
 
 /dts-v1/;
 
-#include <dt-bindings/clock/sony,vita-baseclk.h>
+#include <dt-bindings/clock/sony,cxd5315-baseclk.h>
 
 / {
 	model = "PlayStation Vita";
@@ -32,7 +32,7 @@
 			device_type = "cpu";
 			compatible = "arm,cortex-a9";
 			reg = <0>;
-			clocks = <&baseclk VITA_CLK_ARM>;
+			clocks = <&baseclk CXD5315_CLK_ARM>;
 			cpu-supply = <&vdda>;
 			operating-points-v2 = <&cpu_opp_table>;
 		};
@@ -41,7 +41,7 @@
 			device_type = "cpu";
 			compatible = "arm,cortex-a9";
 			reg = <1>;
-			clocks = <&baseclk VITA_CLK_ARM>;
+			clocks = <&baseclk CXD5315_CLK_ARM>;
 			cpu-supply = <&vdda>;
 			operating-points-v2 = <&cpu_opp_table>;
 		};
@@ -50,7 +50,7 @@
 			device_type = "cpu";
 			compatible = "arm,cortex-a9";
 			reg = <2>;
-			clocks = <&baseclk VITA_CLK_ARM>;
+			clocks = <&baseclk CXD5315_CLK_ARM>;
 			cpu-supply = <&vdda>;
 			operating-points-v2 = <&cpu_opp_table>;
 		};
@@ -59,7 +59,7 @@
 			device_type = "cpu";
 			compatible = "arm,cortex-a9";
 			reg = <3>;
-			clocks = <&baseclk VITA_CLK_ARM>;
+			clocks = <&baseclk CXD5315_CLK_ARM>;
 			cpu-supply = <&vdda>;
 			operating-points-v2 = <&cpu_opp_table>;
 		};
@@ -188,7 +188,7 @@
 	periphclk: periphclk {
 		compatible = "fixed-factor-clock";
 		#clock-cells = <0>;
-		clocks = <&baseclk VITA_CLK_ARM>;
+		clocks = <&baseclk CXD5315_CLK_ARM>;
 		clock-div = <2>;
 		clock-mult = <1>;
 		clock-output-names = "periphclk";
@@ -500,7 +500,7 @@
 		};
 
 		baseclk: clock-controller@e3103000 {
-			compatible = "sony,vita-baseclk";
+			compatible = "sony,cxd5315-baseclk";
 			reg = <0xe3103000 0x1000>;
 			clocks = <&armref>;
 			clock-names = "ref";
