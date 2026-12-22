@@ -306,10 +306,10 @@ static int vita_i2c_probe(struct platform_device *pdev)
 
 	i2c->dev = dev;
 
-	ret = of_property_read_u32(dev->of_node, "vita,bus-index",
+	ret = of_property_read_u32(dev->of_node, "sony,bus-index",
 				   &i2c->bus_index);
 	if (ret) {
-		dev_err(dev, "missing vita,bus-index property\n");
+		dev_err(dev, "missing sony,bus-index property\n");
 		return ret;
 	}
 
@@ -367,7 +367,7 @@ static void vita_i2c_remove(struct platform_device *pdev)
 }
 
 static const struct of_device_id vita_i2c_of_match[] = {
-	{ .compatible = "vita,i2c" },
+	{ .compatible = "sony,cxd5315-i2c" },
 	{ /* sentinel */ }
 };
 MODULE_DEVICE_TABLE(of, vita_i2c_of_match);
