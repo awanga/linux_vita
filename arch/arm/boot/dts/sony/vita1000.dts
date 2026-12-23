@@ -36,7 +36,7 @@
 	sony,clock-gate-indices = <CXD5315_PCLK_DSI0 CXD5315_PCLK_GPIO
 				    CXD5315_PCLK_SPI0 CXD5315_PCLK_UART0
 				    CXD5315_PCLK_MSIF CXD5315_PCLK_SDIF0
-				    CXD5315_PCLK_SDIF2>;
+				    CXD5315_PCLK_SDIF1 CXD5315_PCLK_SDIF2>;
 };
 
 &i2c0 {
@@ -50,8 +50,20 @@
 	status = "okay";
 };
 
-/* SDIF1 (game card) and SDIF3 (microSD/SD2Vita) disabled --
- * no cards present, and polling creates log spam */
+/*
+ * SDIF1 is the game card slot, which takes an SD card through an SD2Vita
+ * adapter.  The slot supply stays on, as on the PS TV: an empty slot is
+ * polled every second, and switching the supply with each poll is untried.
+ * SDIF3 stays disabled: no card has been found on it.
+ */
+&sdif1 {
+	status = "okay";
+	vmmc-supply = <&vgamecard>;
+};
+
+&vgamecard {
+	regulator-always-on;
+};
 
 &sdif2 {
 	status = "okay";
