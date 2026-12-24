@@ -13,7 +13,8 @@ description: |
   The clock multipliers and dividers of the PlayStation Vita's CXD5315GG SoC.
   The ARM clock, which also clocks the L2 cache and, divided by two, the
   Cortex-A9 private timers, is the reference clock times a selectable
-  multiplier. The clock IDs are in include/dt-bindings/clock/sony,cxd5315-baseclk.h.
+  multiplier. The two DSI links each have a PLL that makes their HS clock.
+  The clock IDs are in include/dt-bindings/clock/sony,cxd5315-baseclk.h.
 
 properties:
   compatible:
