@@ -126,9 +126,13 @@
 #define IFTU_CREG_PLANE_SYNC(idx) (0x14U + (idx) * 0x08U)
 #define IFTU_CREG_ALPHA_BLEND 0x20U
 #define IFTU_BLEND_PLANE_A_ONLY 0x00U
-/* Plane B over plane A: B * Ba + A * (1 - Ba), or B + A * (1 - Ba) */
-#define IFTU_BLEND_COVERAGE 0x00U
-#define IFTU_BLEND_PREMULTI 0x02U
+/*
+ * The merge is B * fB + A * fA, Ba being plane B's alpha. Bits 1:0 select
+ * fB (Ba, 1 - Ba, 0, 1) and bits 3:2 select fA (1 - Ba, Ba, 1); the field is
+ * four bits wide. Measured on a PCH-1000's OLED head.
+ */
+#define IFTU_BLEND_COVERAGE 0x00U /* B * Ba + A * (1 - Ba) */
+#define IFTU_BLEND_PREMULTI 0x03U /* B + A * (1 - Ba) */
 
 /* DSI scanout & VBlank interrupt registers (0xE5050000 Bus 0, 0xE5060000 Bus 1) */
 #define DSI_REG_START 0x000U
@@ -349,6 +353,13 @@ static void vita_iftu_disable_plane(struct vita_drm_device *vdev,
 	spin_unlock_irqrestore(&vdev->hw_lock, flags);
 }
 
+/* Whether the overlay blends by its pixels' alpha rather than its own */
+static bool vita_overlay_pixel_alpha(const struct drm_plane_state *pstate)
+{
+	return pstate->fb && pstate->fb->format->has_alpha &&
+	       pstate->pixel_blend_mode != DRM_MODE_BLEND_PIXEL_NONE;
+}
+
 static void vita_iftu_commit_plane(struct vita_drm_device *vdev,
 				   unsigned int idx,
 				   struct drm_plane_state *pstate)
@@ -499,23 +510,20 @@ static void vita_iftu_commit_plane(struct vita_drm_device *vdev,
 	writel(0U, regs + base + IFTU_CFG_CTRL);
 
 	if (idx == 1U) {
-		u32 alpha8 = pstate->alpha >> 8, blend;
+		u32 alpha8 = pstate->alpha >> 8, blend = IFTU_BLEND_COVERAGE;
 		bool is_yuv = (fourcc == DRM_FORMAT_NV12 ||
 			       fourcc == DRM_FORMAT_YUV420 ||
 			       fourcc == DRM_FORMAT_YVU420);
-		bool pixel_alpha = fb->format->has_alpha &&
-				   pstate->pixel_blend_mode != DRM_MODE_BLEND_PIXEL_NONE;
+		bool pixel_alpha = vita_overlay_pixel_alpha(pstate);
 
 		/*
 		 * Plane B's alpha is the pixels' (+0xA0 = 1) or the plane's
 		 * (+0x8C), never both (vita_overlay_atomic_check); plane A's
-		 * alpha registers stay as they are.
+		 * alpha registers stay as they are. A constant alpha blends by
+		 * coverage, which at 0xff shows plane B alone.
 		 */
-		if (pixel_alpha)
-			blend = pstate->pixel_blend_mode == DRM_MODE_BLEND_COVERAGE ?
-					IFTU_BLEND_COVERAGE : IFTU_BLEND_PREMULTI;
-		else
-			blend = alpha8 == 0xff ? IFTU_BLEND_PREMULTI : IFTU_BLEND_COVERAGE;
+		if (pixel_alpha && pstate->pixel_blend_mode == DRM_MODE_BLEND_PREMULTI)
+			blend = IFTU_BLEND_PREMULTI;
 		writel(is_yuv ? 1U : 0U, regs + IFTU_PLANE_CSC_CTRL);
 		writel(0U, regs + IFTU_PLANE_CSC_MODE);
 		writel(pixel_alpha ? 0U : alpha8, regs + IFTU_PLANE_ALPHA_VALUE);
@@ -583,19 +591,33 @@ static int vita_overlay_atomic_check(struct drm_plane *plane,
 	struct drm_plane_state *new_pstate =
 		drm_atomic_get_new_plane_state(state, plane);
 	struct drm_crtc_state *crtc_state;
+	int ret;
 
 	if (!new_pstate->crtc)
 		return 0;
 
 	/* The plane blends with its pixels' alpha or its own, not both. */
-	if (new_pstate->fb && new_pstate->fb->format->has_alpha &&
-	    new_pstate->pixel_blend_mode != DRM_MODE_BLEND_PIXEL_NONE &&
+	if (vita_overlay_pixel_alpha(new_pstate) &&
 	    new_pstate->alpha != DRM_BLEND_ALPHA_OPAQUE)
 		return -EINVAL;
 
 	crtc_state = drm_atomic_get_new_crtc_state(state, new_pstate->crtc);
-	return drm_atomic_helper_check_plane_state(
+	ret = drm_atomic_helper_check_plane_state(
 		new_pstate, crtc_state, (1 << 16) / 8, (8 << 16), true, true);
+	if (ret || !new_pstate->visible || vita_overlay_pixel_alpha(new_pstate))
+		return ret;
+
+	/*
+	 * The plane's own alpha is also that of its background, which fills
+	 * the screen around it: refuse it unless the plane covers the CRTC.
+	 * Pixel alpha, which every scanned format carries (a format without
+	 * alpha bits scans as transparent), leaves the background clear.
+	 */
+	if (new_pstate->dst.x1 != 0 || new_pstate->dst.y1 != 0 ||
+	    drm_rect_width(&new_pstate->dst) != crtc_state->mode.hdisplay ||
+	    drm_rect_height(&new_pstate->dst) != crtc_state->mode.vdisplay)
+		return -EINVAL;
+	return 0;
 }
 
 static void vita_overlay_atomic_update(struct drm_plane *plane,
