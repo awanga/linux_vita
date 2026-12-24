@@ -56,6 +56,11 @@ properties:
     description: What the pipe drives.  OLED if absent.
     enum: [oled, lcd, hdmi]
 
+  port:
+    $ref: /schemas/graph.yaml#/properties/port
+    description:
+      The DSI output, to the panel whose commands travel on a bus of its own.
+
 required:
   - compatible
   - reg
