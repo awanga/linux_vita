@@ -14,6 +14,25 @@
 / {
 	compatible = "sony,pch-2000", "sony,cxd5315";
 
+	/* The LCD's two supplies; the boot firmware leaves them on. */
+	vlcd: regulator-lcd {
+		compatible = "regulator-fixed";
+		regulator-name = "lcd";
+		gpio = <&gpio0 0 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		regulator-boot-on;
+		regulator-always-on;
+	};
+
+	vlcd2: regulator-lcd2 {
+		compatible = "regulator-fixed";
+		regulator-name = "lcd2";
+		gpio = <&gpio1 7 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		regulator-boot-on;
+		regulator-always-on;
+	};
+
 	chosen {
 		bootargs = "earlyprintk keep_bootcon console=tty0";
 
@@ -33,10 +52,44 @@
 &pervasive_clk {
 	sony,clock-gate-indices = <CXD5315_PCLK_DSI0 CXD5315_PCLK_GPIO
 				    CXD5315_PCLK_SPI0 CXD5315_PCLK_UART0
-				    CXD5315_PCLK_MSIF>;
+				    CXD5315_PCLK_MSIF CXD5315_PCLK_SPI2>;
 };
 
 &display0 {
 	sony,panel-type = "lcd";
 	status = "okay";
+
+	port {
+		dsi0_out: endpoint {
+			remote-endpoint = <&panel_in>;
+		};
+	};
+};
+
+&i2c1 {
+	status = "okay";
+
+	lcd_backlight: backlight@64 {
+		compatible = "sony,pch-2000-backlight";
+		reg = <0x64>;
+		default-brightness = <0>;
+	};
+};
+
+&spi2 {
+	status = "okay";
+
+	panel@0 {
+		compatible = "sony,pch-2000-lcd";
+		reg = <0>;
+		vdd-supply = <&vlcd>;
+		vci-supply = <&vlcd2>;
+		backlight = <&lcd_backlight>;
+
+		port {
+			panel_in: endpoint {
+				remote-endpoint = <&dsi0_out>;
+			};
+		};
+	};
 };
