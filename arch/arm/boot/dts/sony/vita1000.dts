@@ -14,6 +14,16 @@
 / {
 	compatible = "sony,pch-1000", "sony,cxd5315";
 
+	/* The panel's supply; the boot firmware leaves it on. */
+	vpanel: regulator-panel {
+		compatible = "regulator-fixed";
+		regulator-name = "panel";
+		gpio = <&gpio0 0 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		regulator-boot-on;
+		regulator-always-on;
+	};
+
 	chosen {
 		bootargs = "earlyprintk keep_bootcon console=tty0 console=ttyS0,115200 panic=30 net.ifnames=0";
 
@@ -36,7 +46,8 @@
 	sony,clock-gate-indices = <CXD5315_PCLK_DSI0 CXD5315_PCLK_GPIO
 				    CXD5315_PCLK_SPI0 CXD5315_PCLK_UART0
 				    CXD5315_PCLK_MSIF CXD5315_PCLK_SDIF0
-				    CXD5315_PCLK_SDIF1 CXD5315_PCLK_SDIF2>;
+				    CXD5315_PCLK_SDIF1 CXD5315_PCLK_SDIF2
+				    CXD5315_PCLK_SPI2>;
 };
 
 &i2c0 {
@@ -76,4 +87,32 @@
 &display0 {
 	sony,panel-type = "oled";
 	status = "okay";
+
+	port {
+		dsi0_out: endpoint {
+			remote-endpoint = <&panel_in>;
+		};
+	};
+};
+
+&spi2 {
+	status = "okay";
+
+	/*
+	 * The panel answers its DDB read with id 6, whose gamma and ELVSS
+	 * levels are the mainline driver's.  It starts at the dimmest
+	 * of them, to spare the OLED.
+	 */
+	panel@0 {
+		compatible = "samsung,ams495qa01";
+		reg = <0>;
+		vdd-supply = <&vpanel>;
+		default-brightness = <0>;
+
+		port {
+			panel_in: endpoint {
+				remote-endpoint = <&dsi0_out>;
+			};
+		};
+	};
 };

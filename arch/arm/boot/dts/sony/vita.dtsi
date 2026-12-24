@@ -483,6 +483,17 @@
 
 		};
 
+		/* The handheld's OLED panel commands, 9-bit MIPI DBI words */
+		spi2: spi@e0a20000 {
+			compatible = "sony,cxd5315-spi";
+			reg = <0xe0a20000 0x1000>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			clocks = <&pervasive_clk CXD5315_PCLK_SPI2>;
+			resets = <&reset 67>;
+			status = "disabled";
+		};
+
 		/* USB mode flags at +0x084, SD pad voltages at +0x124 */
 		pervasive_misc: syscon@e3100000 {
 			compatible = "sony,cxd5315-pervasive-misc", "syscon";
