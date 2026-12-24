@@ -1044,6 +1044,35 @@ static int mipi_dbi_spi1_transfer(struct mipi_dbi *dbi, int dc,
 	return 0;
 }
 
+/*
+ * A command and its parameters in one transfer.  A controller that can end a
+ * transfer only on a word boundary of its own pads with zero words, which are
+ * NOP commands: a command sent apart from its parameters would be followed by
+ * NOPs, which end it, ahead of them.
+ */
+static int mipi_dbi_spi1_command(struct mipi_dbi *dbi, u8 cmd,
+				 const u8 *parameters, size_t num)
+{
+	struct spi_device *spi = dbi->spi;
+	struct spi_transfer tr = {
+		.bits_per_word = 9,
+		.tx_buf = dbi->tx_buf9,
+		.len = (num + 1) * 2,
+	};
+	u16 *dst16 = dbi->tx_buf9;
+	struct spi_message m;
+	size_t i;
+
+	tr.speed_hz = mipi_dbi_spi_cmd_max_speed(spi, num + 1);
+	dst16[0] = cmd;
+	for (i = 0; i < num; i++)
+		dst16[i + 1] = parameters[i] | 0x0100;
+
+	spi_message_init_with_transfers(&m, &tr, 1);
+
+	return spi_sync(spi, &m);
+}
+
 static int mipi_dbi_typec1_command_read(struct mipi_dbi *dbi, u8 *cmd,
 					u8 *data, size_t len)
 {
@@ -1107,6 +1136,10 @@ static int mipi_dbi_typec1_command(struct mipi_dbi *dbi, u8 *cmd,
 		return mipi_dbi_typec1_command_read(dbi, cmd, parameters, num);
 
 	MIPI_DBI_DEBUG_COMMAND(*cmd, parameters, num);
+
+	if (*cmd != MIPI_DCS_WRITE_MEMORY_START &&
+	    spi_is_bpw_supported(dbi->spi, 9) && num < dbi->tx_buf9_len / 2)
+		return mipi_dbi_spi1_command(dbi, *cmd, parameters, num);
 
 	ret = mipi_dbi_spi1_transfer(dbi, 0, cmd, 1, 8);
 	if (ret || !num)
