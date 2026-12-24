@@ -23,17 +23,20 @@
 #include <linux/mfd/syscon.h>
 #include <linux/module.h>
 #include <linux/of.h>
+#include <linux/of_graph.h>
 #include <linux/of_reserved_mem.h>
 #include <linux/platform_device.h>
 #include <linux/pm.h>
 #include <linux/regmap.h>
 #include <linux/reset.h>
 #include <linux/spinlock.h>
+#include <linux/workqueue.h>
 
 #include <drm/drm_aperture.h>
 #include <drm/drm_atomic.h>
 #include <drm/drm_atomic_helper.h>
 #include <drm/drm_blend.h>
+#include <drm/drm_bridge.h>
 #include <drm/drm_connector.h>
 #include <drm/drm_crtc.h>
 #include <drm/drm_mipi_dsi.h>
@@ -199,6 +202,15 @@ struct vita_drm_device {
 	struct reset_control *dsi_rst;
 	struct regmap *misc;
 	bool video_pending;
+
+	/*
+	 * An HDMI pipe with a bridge on its port (the DevKit's ADV7533)
+	 * registers its DRM device only once the bridge has attached to the
+	 * DSI host: until then, bound is false and nothing else runs.
+	 */
+	struct drm_bridge *bridge;
+	struct work_struct bind_work;
+	bool bound;
 	u32 width;
 	u32 height;
 	u32 dst_x;
@@ -1340,12 +1352,21 @@ static int vita_dsi_host_attach(struct mipi_dsi_host *host,
 				struct mipi_dsi_device *dsi)
 {
 	struct vita_drm_device *vdev = container_of(host, struct vita_drm_device, dsi_host);
+	struct drm_bridge *bridge;
 	struct drm_panel *panel;
 	int ret;
 
-	ret = drm_of_find_panel_or_bridge(vdev->drm.dev->of_node, 0, 0, &panel, NULL);
+	ret = drm_of_find_panel_or_bridge(vdev->drm.dev->of_node, 0, 0, &panel, &bridge);
 	if (ret)
 		return ret;
+
+	if (bridge) {
+		if (vdev->bridge)
+			return -EBUSY;
+		vdev->bridge = bridge;
+		schedule_work(&vdev->bind_work);
+		return 0;
+	}
 
 	mutex_lock(&vdev->panel_lock);
 	vdev->drm_panel = panel;
@@ -1359,6 +1380,12 @@ static int vita_dsi_host_detach(struct mipi_dsi_host *host,
 				struct mipi_dsi_device *dsi)
 {
 	struct vita_drm_device *vdev = container_of(host, struct vita_drm_device, dsi_host);
+
+	/* The DRM device keeps a bridge until the device goes. */
+	if (vdev->bridge) {
+		dev_warn(host->dev, "the bridge detached from a bound display\n");
+		return 0;
+	}
 
 	mutex_lock(&vdev->panel_lock);
 	vdev->drm_panel = NULL;
@@ -1381,6 +1408,105 @@ static const struct mipi_dsi_host_ops vita_dsi_host_ops = {
 static void vita_drm_unregister_dsi_host(void *host)
 {
 	mipi_dsi_host_unregister(host);
+}
+
+/* The KMS objects and the DRM device: at probe, or once the bridge is there */
+static int vita_drm_kms_init(struct vita_drm_device *vdev, struct drm_bridge *bridge)
+{
+	struct drm_device *drm = &vdev->drm;
+	int conn_type, enc_type, ret;
+
+	ret = drmm_mode_config_init(drm);
+	if (ret)
+		return ret;
+
+	drm->mode_config.min_width = 16;
+	drm->mode_config.max_width = 4096;
+	drm->mode_config.min_height = 16;
+	drm->mode_config.max_height = 4096;
+	drm->mode_config.preferred_depth = 24;
+	drm->mode_config.funcs = &vita_mode_config_funcs;
+
+	ret = drm_universal_plane_init(drm, &vdev->primary, BIT(0), &vita_plane_funcs,
+				       vita_primary_formats, ARRAY_SIZE(vita_primary_formats),
+				       NULL, DRM_PLANE_TYPE_PRIMARY, "iftu-primary");
+	if (ret)
+		return ret;
+	drm_plane_helper_add(&vdev->primary, &vita_primary_helper_funcs);
+	drm_plane_create_zpos_immutable_property(&vdev->primary, 0);
+
+	ret = drm_crtc_init_with_planes(drm, &vdev->crtc, &vdev->primary, NULL,
+					&vita_crtc_funcs, "iftu-crtc");
+	if (ret)
+		return ret;
+	drm_crtc_helper_add(&vdev->crtc, &vita_crtc_helper_funcs);
+
+	ret = drm_universal_plane_init(drm, &vdev->overlay, drm_crtc_mask(&vdev->crtc),
+				       &vita_plane_funcs, vita_overlay_formats,
+				       ARRAY_SIZE(vita_overlay_formats), NULL,
+				       DRM_PLANE_TYPE_OVERLAY, "iftu-overlay");
+	if (ret)
+		return ret;
+	drm_plane_helper_add(&vdev->overlay, &vita_overlay_helper_funcs);
+	drm_plane_create_alpha_property(&vdev->overlay);
+	drm_plane_create_zpos_immutable_property(&vdev->overlay, 1);
+
+	if (vdev->panel == VITA_PANEL_HDMI && !bridge) {
+		enc_type = DRM_MODE_ENCODER_TMDS;
+		conn_type = DRM_MODE_CONNECTOR_HDMIA;
+	} else {
+		enc_type = DRM_MODE_ENCODER_DSI;
+		conn_type = DRM_MODE_CONNECTOR_DSI;
+	}
+
+	ret = drm_simple_encoder_init(drm, &vdev->encoder, enc_type);
+	if (ret)
+		return ret;
+	vdev->encoder.possible_crtcs = drm_crtc_mask(&vdev->crtc);
+
+	if (bridge) {
+		ret = drm_bridge_attach(&vdev->encoder, bridge, NULL, 0);
+		if (ret)
+			return ret;
+	} else {
+		drm_connector_helper_add(&vdev->connector, &vita_connector_helper_funcs);
+		ret = drm_connector_init(drm, &vdev->connector, &vita_connector_funcs,
+					 conn_type);
+		if (ret)
+			return ret;
+
+		ret = drm_connector_attach_encoder(&vdev->connector, &vdev->encoder);
+		if (ret)
+			return ret;
+	}
+
+	ret = drm_vblank_init(drm, 1);
+	if (ret)
+		return ret;
+
+	drm_mode_config_reset(drm);
+	drm_kms_helper_poll_init(drm);
+
+	ret = drm_dev_register(drm, 0);
+	if (ret) {
+		drm_kms_helper_poll_fini(drm);
+		return ret;
+	}
+
+	drm_fbdev_dma_setup(drm, 32);
+	vdev->bound = true;
+
+	return 0;
+}
+
+static void vita_drm_bind_work(struct work_struct *work)
+{
+	struct vita_drm_device *vdev = container_of(work, struct vita_drm_device, bind_work);
+	int ret;
+
+	ret = vita_drm_kms_init(vdev, vdev->bridge);
+	if (ret)
+		dev_err(vdev->drm.dev, "binding with the bridge failed: %d\n", ret);
 }
 
 /*
@@ -1418,9 +1544,8 @@ static int vita_drm_probe(struct platform_device *pdev)
 	struct device *dev = &pdev->dev;
 	struct device_node *np = dev->of_node;
 	struct vita_drm_device *vdev;
-	struct drm_device *drm;
 	const char *panel_str = NULL;
-	int irq, conn_type, enc_type, ret;
+	int irq, ret;
 	u32 stale;
 
 	/* Take over from the boot framebuffer (simplefb or simpledrm) in CDRAM. */
@@ -1433,11 +1558,11 @@ static int vita_drm_probe(struct platform_device *pdev)
 	if (IS_ERR(vdev))
 		return PTR_ERR(vdev);
 
-	drm = &vdev->drm;
 	spin_lock_init(&vdev->hw_lock);
 	ret = devm_mutex_init(dev, &vdev->panel_lock);
 	if (ret)
 		return ret;
+	INIT_WORK(&vdev->bind_work, vita_drm_bind_work);
 	platform_set_drvdata(pdev, vdev);
 
 	vdev->plane_regs = devm_platform_ioremap_resource_byname(pdev, "plane");
@@ -1507,84 +1632,20 @@ static int vita_drm_probe(struct platform_device *pdev)
 	if (ret)
 		return dev_err_probe(dev, ret, "requesting the vblank interrupt failed\n");
 
-	ret = drmm_mode_config_init(drm);
-	if (ret)
-		return ret;
+	/* A pipe with a bridge binds when it attaches (vita_dsi_host_attach). */
+	if (vdev->panel == VITA_PANEL_HDMI && of_graph_is_present(np))
+		return 0;
 
-	drm->mode_config.min_width = 16;
-	drm->mode_config.max_width = 4096;
-	drm->mode_config.min_height = 16;
-	drm->mode_config.max_height = 4096;
-	drm->mode_config.preferred_depth = 24;
-	drm->mode_config.funcs = &vita_mode_config_funcs;
-
-	ret = drm_universal_plane_init(drm, &vdev->primary, BIT(0), &vita_plane_funcs,
-				       vita_primary_formats, ARRAY_SIZE(vita_primary_formats),
-				       NULL, DRM_PLANE_TYPE_PRIMARY, "iftu-primary");
-	if (ret)
-		return ret;
-	drm_plane_helper_add(&vdev->primary, &vita_primary_helper_funcs);
-	drm_plane_create_zpos_immutable_property(&vdev->primary, 0);
-
-	ret = drm_crtc_init_with_planes(drm, &vdev->crtc, &vdev->primary, NULL,
-					&vita_crtc_funcs, "iftu-crtc");
-	if (ret)
-		return ret;
-	drm_crtc_helper_add(&vdev->crtc, &vita_crtc_helper_funcs);
-
-	ret = drm_universal_plane_init(drm, &vdev->overlay, drm_crtc_mask(&vdev->crtc),
-				       &vita_plane_funcs, vita_overlay_formats,
-				       ARRAY_SIZE(vita_overlay_formats), NULL,
-				       DRM_PLANE_TYPE_OVERLAY, "iftu-overlay");
-	if (ret)
-		return ret;
-	drm_plane_helper_add(&vdev->overlay, &vita_overlay_helper_funcs);
-	drm_plane_create_alpha_property(&vdev->overlay);
-	drm_plane_create_zpos_immutable_property(&vdev->overlay, 1);
-
-	if (vdev->panel == VITA_PANEL_HDMI) {
-		enc_type = DRM_MODE_ENCODER_TMDS;
-		conn_type = DRM_MODE_CONNECTOR_HDMIA;
-	} else {
-		enc_type = DRM_MODE_ENCODER_DSI;
-		conn_type = DRM_MODE_CONNECTOR_DSI;
-	}
-
-	ret = drm_simple_encoder_init(drm, &vdev->encoder, enc_type);
-	if (ret)
-		return ret;
-	vdev->encoder.possible_crtcs = drm_crtc_mask(&vdev->crtc);
-
-	drm_connector_helper_add(&vdev->connector, &vita_connector_helper_funcs);
-	ret = drm_connector_init(drm, &vdev->connector, &vita_connector_funcs, conn_type);
-	if (ret)
-		return ret;
-
-	ret = drm_connector_attach_encoder(&vdev->connector, &vdev->encoder);
-	if (ret)
-		return ret;
-
-	ret = drm_vblank_init(drm, 1);
-	if (ret)
-		return ret;
-
-	drm_mode_config_reset(drm);
-	drm_kms_helper_poll_init(drm);
-
-	ret = drm_dev_register(drm, 0);
-	if (ret) {
-		drm_kms_helper_poll_fini(drm);
-		return ret;
-	}
-
-	drm_fbdev_dma_setup(drm, 32);
-
-	return 0;
+	return vita_drm_kms_init(vdev, NULL);
 }
 
 static void vita_drm_remove(struct platform_device *pdev)
 {
 	struct vita_drm_device *vdev = platform_get_drvdata(pdev);
+
+	cancel_work_sync(&vdev->bind_work);
+	if (!vdev->bound)
+		return;
 
 	drm_dev_unregister(&vdev->drm);
 	drm_kms_helper_poll_fini(&vdev->drm);
@@ -1595,13 +1656,17 @@ static void vita_drm_shutdown(struct platform_device *pdev)
 {
 	struct vita_drm_device *vdev = platform_get_drvdata(pdev);
 
-	drm_atomic_helper_shutdown(&vdev->drm);
+	if (vdev->bound)
+		drm_atomic_helper_shutdown(&vdev->drm);
 }
 
 static int vita_drm_suspend(struct device *dev)
 {
 	struct vita_drm_device *vdev = dev_get_drvdata(dev);
 	int ret;
+
+	if (!vdev->bound)
+		return 0;
 
 	ret = drm_mode_config_helper_suspend(&vdev->drm);
 	if (ret)
@@ -1616,6 +1681,9 @@ static int vita_drm_resume(struct device *dev)
 {
 	struct vita_drm_device *vdev = dev_get_drvdata(dev);
 	int ret;
+
+	if (!vdev->bound)
+		return 0;
 
 	if (vdev->head) {
 		ret = vita_head_up(vdev);
