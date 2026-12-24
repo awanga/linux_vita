@@ -72,7 +72,7 @@
 
 #include <dt-bindings/clock/sony,cxd5315-pervasive-clk.h>
 
-#define CXD5315_PCLK_NR		(CXD5315_PCLK_SDIF3 + 1)
+#define CXD5315_PCLK_NR		(CXD5315_PCLK_SPI2 + 1)
 
 struct vita_pervasive_gate_def {
 	const char *name;
@@ -99,6 +99,7 @@ static const struct vita_pervasive_gate_def vita_pervasive_gates[CXD5315_PCLK_NR
 	[CXD5315_PCLK_SDIF1] = { "sdif1", 0x0a4 / 4, 1, false },
 	[CXD5315_PCLK_SDIF2] = { "sdif2", 0x0a8 / 4, 1, false },
 	[CXD5315_PCLK_SDIF3] = { "sdif3", 0x0ac / 4, 1, false },
+	[CXD5315_PCLK_SPI2] = { "spi2", 0x10c / 4, 1, false },
 };
 
 /* Preserve the existing USB DT ABI while making omissions fail at build time. */
