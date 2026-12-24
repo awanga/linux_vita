@@ -748,11 +748,18 @@ static const struct drm_mode_config_funcs vita_mode_config_funcs = {
 /*
  * A pool outside the kernel's memory map (CDRAM) has no struct pages, which
  * the generic dma-buf export needs to build and map its scatterlist.  Export
- * such buffers as one DMA-address range instead: importers may only use the
- * DMA addresses of a dma-buf's scatterlist, and without an IOMMU the
- * address is the physical one.  The CPU's mapping is already write-combined,
- * so there is no cache to maintain.
+ * such buffers as one DMA-address range instead, a peer-to-peer range: only
+ * to importers that declare they use nothing but a scatterlist's DMA
+ * addresses, and without an IOMMU the address is the physical one.  The
+ * CPU's mapping is already write-combined, so there is no cache to maintain.
  */
+static int vita_dmabuf_attach(struct dma_buf *dma_buf, struct dma_buf_attachment *attach)
+{
+	if (!attach->peer2peer)
+		return -EOPNOTSUPP;
+	return drm_gem_map_attach(dma_buf, attach);
+}
+
 static struct sg_table *vita_dmabuf_map(struct dma_buf_attachment *attach,
 					enum dma_data_direction dir)
 {
@@ -784,7 +791,7 @@ static void vita_dmabuf_unmap(struct dma_buf_attachment *attach, struct sg_table
 }
 
 static const struct dma_buf_ops vita_dmabuf_ops = {
-	.attach = drm_gem_map_attach,
+	.attach = vita_dmabuf_attach,
 	.detach = drm_gem_map_detach,
 	.map_dma_buf = vita_dmabuf_map,
 	.unmap_dma_buf = vita_dmabuf_unmap,
