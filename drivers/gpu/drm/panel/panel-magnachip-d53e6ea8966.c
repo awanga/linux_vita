@@ -18,6 +18,7 @@
 #include <linux/media-bus-format.h>
 #include <linux/module.h>
 #include <linux/of.h>
+#include <linux/property.h>
 #include <linux/regulator/consumer.h>
 #include <linux/spi/spi.h>
 
@@ -63,6 +64,8 @@ struct d53e6ea8966 {
 	struct mipi_dsi_device *dsi_dev;
 	/** @bl_dev: pseudo-backlight device for oled panel */
 	struct backlight_device *bl_dev;
+	/** @default_brightness: brightness level the backlight starts at */
+	u32 default_brightness;
 	/** @panel_info: struct containing panel timing and info */
 	const struct d53e6ea8966_panel_info *panel_info;
 };
@@ -198,7 +201,7 @@ static void ams495qa01_panel_init(struct d53e6ea8966 *db)
 	mipi_dbi_command(dbi, 0xb4, 0x15);
 	mipi_dbi_command(dbi, 0xb3, 0x00);
 
-	ams495qa01_update_gamma(dbi, MAX_BRIGHTNESS);
+	ams495qa01_update_gamma(dbi, db->bl_dev->props.brightness);
 }
 
 static int d53e6ea8966_prepare(struct drm_panel *panel)
@@ -341,7 +344,7 @@ static int ams495qa01_backlight_register(struct d53e6ea8966 *db)
 {
 	struct backlight_properties props = {
 		.type		= BACKLIGHT_RAW,
-		.brightness	= MAX_BRIGHTNESS,
+		.brightness	= db->default_brightness,
 		.max_brightness = MAX_BRIGHTNESS,
 	};
 	struct device *dev = db->dev;
@@ -391,7 +394,7 @@ static int d53e6ea8966_probe(struct spi_device *spi)
 	if (IS_ERR(db->reg_elvdd))
 		db->reg_elvdd = NULL;
 
-	db->reset = devm_gpiod_get(dev, "reset", GPIOD_OUT_HIGH);
+	db->reset = devm_gpiod_get_optional(dev, "reset", GPIOD_OUT_HIGH);
 	if (IS_ERR(db->reset)) {
 		ret = PTR_ERR(db->reset);
 		return dev_err_probe(dev, ret, "no RESET GPIO\n");
@@ -402,6 +405,14 @@ static int d53e6ea8966_probe(struct spi_device *spi)
 		ret = PTR_ERR(db->enable);
 		return dev_err_probe(dev, ret, "cannot get ENABLE GPIO\n");
 	}
+
+	db->default_brightness = MAX_BRIGHTNESS;
+	device_property_read_u32(dev, "default-brightness",
+				 &db->default_brightness);
+	if (db->default_brightness > MAX_BRIGHTNESS)
+		return dev_err_probe(dev, -EINVAL,
+				     "default-brightness %u above %u\n",
+				     db->default_brightness, MAX_BRIGHTNESS);
 
 	ret = mipi_dbi_spi_init(spi, &db->dbi, NULL);
 	if (ret)
@@ -433,6 +444,14 @@ static int d53e6ea8966_probe(struct spi_device *spi)
 		if (ret < 0)
 			return ret;
 		db->panel.backlight = db->bl_dev;
+
+		/*
+		 * A panel that the boot firmware left on, with no reset line
+		 * to have stopped it, takes the brightness now rather than at
+		 * its first change; prepare sets it otherwise.
+		 */
+		if (!db->reset && regulator_is_enabled(db->reg_vdd))
+			backlight_update_status(db->bl_dev);
 	}
 
 	drm_panel_add(&db->panel);
