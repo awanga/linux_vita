@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/display/panel/sony,pch-2000-lcd.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: PlayStation Vita PCH-2000 LCD panel
+
+maintainers:
+  - Alfred Wanga <awanga@gmail.com>
+
+description:
+  The 960x544 LCD of the PlayStation Vita PCH-2000. Its video comes over
+  DSI and its commands as 9-bit MIPI DBI words over SPI; its brightness is
+  a backlight of its own.
+
+allOf:
+  - $ref: panel-common.yaml#
+  - $ref: /schemas/spi/spi-peripheral-props.yaml#
+
+properties:
+  compatible:
+    const: sony,pch-2000-lcd
+
+  reg:
+    maxItems: 1
+
+  vdd-supply:
+    description: The first of the panel's two supplies
+
+  vci-supply:
+    description: The second of the panel's two supplies
+
+  backlight: true
+  port: true
+
+required:
+  - compatible
+  - reg
+  - vdd-supply
+  - vci-supply
+  - backlight
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    spi {
+        #address-cells = <1>;
+        #size-cells = <0>;
+
+        panel@0 {
+            compatible = "sony,pch-2000-lcd";
+            reg = <0>;
+            vdd-supply = <&vlcd>;
+            vci-supply = <&vlcd2>;
+            backlight = <&lcd_backlight>;
+
+            port {
+                panel_in: endpoint {
+                    remote-endpoint = <&dsi0_out>;
+                };
+            };
+        };
+    };
+...
