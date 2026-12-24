@@ -2724,6 +2724,31 @@ static IMG_VOID XProcWorkaroundFreeShareable(IMG_HANDLE hOSMemHandle)
 }
 
 
+/*
+ * Reserve uPSize bytes of a local-memory heap's arena.  An arena that cannot
+ * hold them is not an error: the import takes system memory instead, which
+ * is said once, since every such buffer then runs at system memory's speed.
+ */
+static IMG_BOOL
+BM_ReserveLocalMem(BM_HEAP *pBMHeap, IMG_SIZE_T uPSize, IMG_PVOID pvPrivData,
+		   IMG_UINT32 ui32PrivDataLength, IMG_SYS_PHYADDR *psSysPAddr)
+{
+	static IMG_BOOL bSaid;
+
+	PVR_ASSERT(pBMHeap->pLocalDevMemArena != IMG_NULL);
+	if (RA_Alloc(pBMHeap->pLocalDevMemArena, uPSize, IMG_NULL, IMG_NULL, 0,
+		     pBMHeap->sDevArena.ui32DataPageSize, 0, pvPrivData,
+		     ui32PrivDataLength, (IMG_UINTPTR_T *)&psSysPAddr->uiAddr))
+		return IMG_TRUE;
+	if (!bSaid) {
+		PVR_LOG(("BM_ImportMemory: local memory full; 0x%" SIZE_T_FMT_LEN
+			 "x bytes, and any later allocation it cannot hold, from system memory",
+			 uPSize));
+		bSaid = IMG_TRUE;
+	}
+	return IMG_FALSE;
+}
+
 /*!
 ******************************************************************************
 
@@ -2767,6 +2792,7 @@ BM_ImportMemory (IMG_VOID *pH,
 	IMG_SIZE_T uSize;
 	IMG_SIZE_T uPSize;
 	IMG_SIZE_T uDevVAddrAlignment = 0; /* ? */
+	IMG_SYS_PHYADDR sLocalPAddr;
 
 	PVR_DPF ((PVR_DBG_MESSAGE,
 			  "BM_ImportMemory (pBMContext=0x%p, uRequestSize=0x%" SIZE_T_FMT_LEN 
@@ -2934,9 +2960,13 @@ BM_ImportMemory (IMG_VOID *pH,
 	else
 
 	/*
-		What type of backing store do we have?
+		What type of backing store do we have?  A local-memory heap whose
+		arena is full takes system memory.
 	*/
-	if(pBMHeap->ui32Attribs & PVRSRV_BACKINGSTORE_SYSMEM_NONCONTIG)
+	if ((pBMHeap->ui32Attribs & PVRSRV_BACKINGSTORE_SYSMEM_NONCONTIG) ||
+	    ((pBMHeap->ui32Attribs & PVRSRV_BACKINGSTORE_LOCALMEM_CONTIG) &&
+	     !BM_ReserveLocalMem(pBMHeap, uPSize, pvPrivData,
+				 ui32PrivDataLength, &sLocalPAddr)))
 	{
 		IMG_UINT32 ui32Attribs = pBMHeap->ui32Attribs;
 
@@ -2991,8 +3021,8 @@ BM_ImportMemory (IMG_VOID *pH,
 			ui32Attribs |= PVRSRV_MEM_SPARSE;
 		}
 
-		/* allocate pages from the local device memory allocator */
-		PVR_ASSERT(pBMHeap->pLocalDevMemArena != IMG_NULL);
+		/* the pages BM_ReserveLocalMem took from the local device memory */
+		sSysPAddr = sLocalPAddr;
 
 		/* If the user has specified heap CACHETYPE flags, use them to
 		 * override the flags inherited from the heap.
@@ -3003,23 +3033,9 @@ BM_ImportMemory (IMG_VOID *pH,
 			ui32Attribs |= (pMapping->ui32Flags & PVRSRV_HAP_CACHETYPE_MASK);
 		}
 
-		if (!RA_Alloc (pBMHeap->pLocalDevMemArena,
-					   uPSize,
-					   IMG_NULL,
-					   IMG_NULL,
-					   0,
-					   pBMHeap->sDevArena.ui32DataPageSize,
-					   0,
-					   pvPrivData,
-					   ui32PrivDataLength,
-					   (IMG_UINTPTR_T *)&sSysPAddr.uiAddr))
-		{
-			PVR_DPF((PVR_DBG_ERROR, "BM_ImportMemory: RA_Alloc(0x%" SIZE_T_FMT_LEN "x) FAILED", uPSize));
-			goto fail_mapping_alloc;
-		}
-
 		/* derive the CPU virtual address */
 		pMapping->CpuPAddr = SysSysPAddrToCpuPAddr(sSysPAddr);
+		pMapping->eCpuMemoryOrigin = hm_contiguous;
 		if(OSReservePhys(pMapping->CpuPAddr,
 						 uPSize,
 						 ui32Attribs,
@@ -3102,7 +3118,8 @@ fail_dev_mem_alloc:
 			XProcWorkaroundFreeShareable(pMapping->hOSMemHandle);
 		}
 		else
-        if(pBMHeap->ui32Attribs & PVRSRV_BACKINGSTORE_SYSMEM_NONCONTIG)
+		if ((pBMHeap->ui32Attribs & PVRSRV_BACKINGSTORE_SYSMEM_NONCONTIG) ||
+		    pMapping->eCpuMemoryOrigin == hm_env)
 		{
 			OSFreePages(pBMHeap->ui32Attribs,
 						  uPSize,
@@ -3212,7 +3229,8 @@ BM_FreeMemory (IMG_VOID *h, IMG_UINTPTR_T _base, BM_MAPPING *psMapping)
 		XProcWorkaroundFreeShareable(psMapping->hOSMemHandle);
 	}
 	else
-    if(pBMHeap->ui32Attribs & PVRSRV_BACKINGSTORE_SYSMEM_NONCONTIG)
+	if ((pBMHeap->ui32Attribs & PVRSRV_BACKINGSTORE_SYSMEM_NONCONTIG) ||
+	    psMapping->eCpuMemoryOrigin == hm_env)
 	{
 		OSFreePages(pBMHeap->ui32Attribs,
 						uPSize,
