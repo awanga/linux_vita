@@ -437,6 +437,17 @@ config BACKLIGHT_SKY81452
 	  To compile this driver as a module, choose M here: the module will
 	  be called sky81452-backlight
 
+config BACKLIGHT_SONY_PCH2000
+	tristate "PlayStation Vita PCH-2000 LCD backlight"
+	depends on I2C
+	help
+	  Say Y to enable the backlight driver for the LCD of the
+	  PlayStation Vita PCH-2000, a chip on I2C that the LCD's panel
+	  driver switches on and off with the panel.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called sony-pch2000-bl.
+
 config BACKLIGHT_TPS65217
 	tristate "TPS65217 Backlight"
 	depends on MFD_TPS65217
