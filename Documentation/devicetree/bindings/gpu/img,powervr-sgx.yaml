@@ -56,6 +56,12 @@ properties:
   power-domains:
     maxItems: 1
 
+  memory-region:
+    description:
+      Memory local to the GPU, such as on-package video RAM, that it
+      allocates its buffers from in preference to system memory.
+    maxItems: 1
+
 required:
   - compatible
   - reg
