@@ -85,6 +85,12 @@
 			reg = <0x20400000 0x04000000>;
 			no-map;
 		};
+
+		/* The GPU's buffers, in the rest of CDRAM. */
+		gpu_pool: vram@24400000 {
+			reg = <0x24400000 0x03c00000>;
+			no-map;
+		};
 	};
 
 	l2: cache-controller@1A002000 {
@@ -296,6 +302,7 @@
 			compatible = "sony,cxd5315-gpu", "img,powervr-sgx543";
 			reg = <0xe8400000 0x20000>;
 			interrupts = <GIC_SPI 20 IRQ_TYPE_LEVEL_HIGH>;
+			memory-region = <&gpu_pool>;
 			status = "disabled";
 		};
 
