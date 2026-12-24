@@ -258,6 +258,13 @@
 			reg-names = "plane", "creg", "dsi";
 			interrupts = <GIC_SPI 181 IRQ_TYPE_LEVEL_HIGH>;
 			memory-region = <&scanout_pool>;
+			clocks = <&baseclk CXD5315_CLK_DSI0>,
+				 <&pervasive_clk CXD5315_PCLK_DSI0>;
+			clock-names = "pll", "dsi";
+			/* Reset register 32 (+0x80), bits 2:0 */
+			resets = <&reset (32 | (7 << 16))>;
+			reset-names = "dsi";
+			sony,pervasive-misc = <&pervasive_misc>;
 			sony,width = <960>;
 			sony,height = <544>;
 			status = "disabled";
@@ -271,6 +278,13 @@
 			reg-names = "plane", "creg", "dsi";
 			interrupts = <GIC_SPI 178 IRQ_TYPE_LEVEL_HIGH>;
 			memory-region = <&scanout_pool>;
+			clocks = <&baseclk CXD5315_CLK_DSI1>,
+				 <&pervasive_clk CXD5315_PCLK_DSI1>;
+			clock-names = "pll", "dsi";
+			/* Reset register 33 (+0x84), bits 2:0 */
+			resets = <&reset (33 | (7 << 16))>;
+			reset-names = "dsi";
+			sony,pervasive-misc = <&pervasive_misc>;
 			sony,width = <1280>;
 			sony,height = <720>;
 			sony,dst-x = <26>;
