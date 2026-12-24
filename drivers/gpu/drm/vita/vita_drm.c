@@ -91,15 +91,15 @@
 #define IFTU_CFG_CLIP_X 0xD0U
 #define IFTU_CFG_CLIP_Y 0xD4U
 
-/* SceIftuPixelformat hardware codes */
-#define SCE_IFTU_FMT_BGR565 0x000001U
-#define SCE_IFTU_FMT_RGB565 0x000002U
-#define SCE_IFTU_FMT_BGRX8888 0x000010U
-#define SCE_IFTU_FMT_RGBX8888 0x000020U
-#define SCE_IFTU_FMT_RGBX8888_MULT 0x001000U
-#define SCE_IFTU_FMT_BGRX8888_MULT 0x002000U
-#define SCE_IFTU_FMT_NV12 0x010000U
-#define SCE_IFTU_FMT_YUV420 0x020000U
+/* IFTU plane pixel-format codes */
+#define IFTU_FMT_BGR565 0x000001U
+#define IFTU_FMT_RGB565 0x000002U
+#define IFTU_FMT_BGRX8888 0x000010U
+#define IFTU_FMT_RGBX8888 0x000020U
+#define IFTU_FMT_RGBX8888_MULT 0x001000U
+#define IFTU_FMT_BGRX8888_MULT 0x002000U
+#define IFTU_FMT_NV12 0x010000U
+#define IFTU_FMT_YUV420 0x020000U
 
 
 /* IFTU Bus Control registers (0xE5022000 Bus 0, 0xE5032000 Bus 1) */
@@ -176,7 +176,7 @@ static const u32 vita_overlay_formats[] = {
 	DRM_FORMAT_ABGR8888, DRM_FORMAT_RGB565,	  DRM_FORMAT_BGR565,
 };
 
-/* BT.709 YCbCr limited-range to full-range RGB CSC matrix (SceLowio / libbaremetal) */
+/* BT.709 YCbCr limited-range to full-range RGB CSC matrix (as libbaremetal programs it) */
 static const u32 vita_csc0_bt709_regs[] = {
 	0x0040, /* +0x104: post_add_0 (Y - 16 in 10-bit) */
 	0x0202, /* +0x108: post_add_1_2 (Cb/Cr - 128 in 10-bit) */
@@ -194,22 +194,22 @@ static u32 vita_drm_to_iftu_fmt(u32 fourcc)
 {
 	switch (fourcc) {
 	case DRM_FORMAT_NV12:
-		return SCE_IFTU_FMT_NV12;
+		return IFTU_FMT_NV12;
 	case DRM_FORMAT_YUV420:
 	case DRM_FORMAT_YVU420:
-		return SCE_IFTU_FMT_YUV420;
+		return IFTU_FMT_YUV420;
 	case DRM_FORMAT_XRGB8888:
 	case DRM_FORMAT_ARGB8888:
-		return SCE_IFTU_FMT_RGBX8888;
+		return IFTU_FMT_RGBX8888;
 	case DRM_FORMAT_XBGR8888:
 	case DRM_FORMAT_ABGR8888:
-		return SCE_IFTU_FMT_BGRX8888;
+		return IFTU_FMT_BGRX8888;
 	case DRM_FORMAT_RGB565:
-		return SCE_IFTU_FMT_RGB565;
+		return IFTU_FMT_RGB565;
 	case DRM_FORMAT_BGR565:
-		return SCE_IFTU_FMT_BGR565;
+		return IFTU_FMT_BGR565;
 	default:
-		return SCE_IFTU_FMT_RGBX8888;
+		return IFTU_FMT_RGBX8888;
 	}
 }
 
@@ -302,9 +302,9 @@ static void vita_iftu_commit_plane(struct vita_drm_device *vdev,
 	iftu_fmt = vita_drm_to_iftu_fmt(fourcc);
 	/* The overlay blends a per-pixel alpha only in the premultiplied formats. */
 	if (idx == 1U && fourcc == DRM_FORMAT_ARGB8888)
-		iftu_fmt = SCE_IFTU_FMT_RGBX8888_MULT;
+		iftu_fmt = IFTU_FMT_RGBX8888_MULT;
 	else if (idx == 1U && fourcc == DRM_FORMAT_ABGR8888)
-		iftu_fmt = SCE_IFTU_FMT_BGRX8888_MULT;
+		iftu_fmt = IFTU_FMT_BGRX8888_MULT;
 
 	crop_x = pstate->src.x1 >> 16;
 	crop_y = pstate->src.y1 >> 16;
