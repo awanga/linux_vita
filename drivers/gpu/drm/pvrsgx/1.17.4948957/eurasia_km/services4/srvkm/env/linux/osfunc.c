@@ -4303,6 +4303,17 @@ IMG_BOOL CheckExecuteCacheOp(IMG_HANDLE hOSMemHandle,
 	/* Recursion surely isn't possible? */
 	PVR_ASSERT(psLinuxMemArea->eAreaType != LINUX_MEM_AREA_SUB_ALLOC);
 
+	/*
+	 * Device memory mapped uncached or write-combined, with no cacheable
+	 * alias, holds no CPU cache lines: there is nothing to maintain.
+	 */
+	if ((psLinuxMemArea->eAreaType == LINUX_MEM_AREA_IO ||
+	     psLinuxMemArea->eAreaType == LINUX_MEM_AREA_IOREMAP) &&
+	    !(psLinuxMemArea->ui32AreaFlags & PVRSRV_HAP_CACHED)) {
+		LinuxUnLockMutex(&g_sMMapMutex);
+		return IMG_TRUE;
+	}
+
 	switch(psLinuxMemArea->eAreaType)
 	{
 		case LINUX_MEM_AREA_VMALLOC:
