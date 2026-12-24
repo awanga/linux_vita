@@ -36,6 +36,31 @@ properties:
   memory-region:
     maxItems: 1
 
+  clocks:
+    items:
+      - description: The DSI link's PLL
+      - description: The DSI link's gate
+
+  clock-names:
+    items:
+      - const: pll
+      - const: dsi
+
+  resets:
+    maxItems: 1
+
+  reset-names:
+    items:
+      - const: dsi
+
+  sony,pervasive-misc:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description:
+      The pervasive misc block, which holds the SoC revision and a word for
+      each DSI link.  With the clocks and the reset, it lets the head be
+      taken down and brought up cold across a system sleep; without them
+      the head runs as the boot firmware left it.
+
   sony,width:
     description: Width of the scan-out in pixels.
     $ref: /schemas/types.yaml#/definitions/uint32
@@ -68,6 +93,9 @@ required:
   - interrupts
   - memory-region
 
+dependencies:
+  clocks: [clock-names, resets, reset-names, "sony,pervasive-misc"]
+
 additionalProperties: false
 
 examples:
@@ -82,6 +110,11 @@ examples:
         reg-names = "plane", "creg", "dsi";
         interrupts = <GIC_SPI 181 IRQ_TYPE_LEVEL_HIGH>;
         memory-region = <&scanout_pool>;
+        clocks = <&baseclk 1>, <&pervasive_clk 3>;
+        clock-names = "pll", "dsi";
+        resets = <&reset 0x70020>;
+        reset-names = "dsi";
+        sony,pervasive-misc = <&pervasive_misc>;
         sony,width = <960>;
         sony,height = <544>;
         sony,panel-type = "oled";
