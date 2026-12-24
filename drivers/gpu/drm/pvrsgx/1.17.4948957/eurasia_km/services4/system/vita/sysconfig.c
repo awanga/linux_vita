@@ -38,6 +38,9 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 */ /**************************************************************************/
 
+#include <linux/of.h>
+#include <linux/of_reserved_mem.h>
+
 #include "sysconfig.h"
 #include "services_headers.h"
 #include "kerneldisplay.h"
@@ -61,9 +64,74 @@ static PVRSRV_DEVICE_NODE	*gpsSGXDevNode;
 static IMG_CPU_VIRTADDR gsSGXRegsCPUVAddr;
 #endif
 
-#if defined(PVR_LINUX_DYNAMIC_SGX_RESOURCE_INFO)
 extern struct platform_device *gpsPVRLDMDev;
+
+/* The GPU's own memory, CDRAM, when the device tree gives it a region. */
+static RA_ARENA *gpsLocalMemArena;
+
+/*
+ * The heaps the GPU reads and writes in bulk -- textures, render targets,
+ * the parameter buffer, shaders -- go in CDRAM, which it reaches far faster
+ * than main memory.  Those the CPU polls (kernel data, syncs) and the
+ * microkernel's code stay in main memory, as do mappings of other memory.
+ */
+static IMG_BOOL SysHeapInLocalMem(IMG_UINT32 ui32HeapID)
+{
+	switch (HEAP_IDX(ui32HeapID)) {
+	case SGX_GENERAL_HEAP_ID:
+	case SGX_TADATA_HEAP_ID:
+	case SGX_PIXELSHADER_HEAP_ID:
+	case SGX_VERTEXSHADER_HEAP_ID:
+	case SGX_PDSPIXEL_CODEDATA_HEAP_ID:
+	case SGX_PDSVERTEX_CODEDATA_HEAP_ID:
+	case SGX_SHARED_3DPARAMETERS_HEAP_ID:
+	case SGX_PERCONTEXT_3DPARAMETERS_HEAP_ID:
+#if defined(SGX_TEXTURE_HEAP_ID)
+	case SGX_TEXTURE_HEAP_ID:
 #endif
+		return IMG_TRUE;
+	default:
+		return IMG_FALSE;
+	}
+}
+
+static IMG_VOID SysSetHeapBackingStore(DEVICE_MEMORY_HEAP_INFO *psHeap)
+{
+	if (gpsLocalMemArena && SysHeapInLocalMem(psHeap->ui32HeapID)) {
+		psHeap->ui32Attribs |= PVRSRV_BACKINGSTORE_LOCALMEM_CONTIG;
+		psHeap->psLocalDevMemArena = gpsLocalMemArena;
+	} else {
+		psHeap->ui32Attribs |= PVRSRV_BACKINGSTORE_SYSMEM_NONCONTIG;
+	}
+}
+
+/* An arena over the GPU's memory-region, or NULL for main memory only. */
+static RA_ARENA *SysCreateLocalMemArena(IMG_VOID)
+{
+	struct device *dev = &gpsPVRLDMDev->dev;
+	struct device_node *np;
+	struct reserved_mem *rmem;
+	RA_ARENA *psArena;
+
+	np = of_parse_phandle(dev->of_node, "memory-region", 0);
+	if (!np)
+		return IMG_NULL;
+	rmem = of_reserved_mem_lookup(np);
+	of_node_put(np);
+	if (!rmem) {
+		dev_err(dev, "memory-region is not reserved memory; GPU buffers in main memory\n");
+		return IMG_NULL;
+	}
+	psArena = RA_Create("local memory", (IMG_UINTPTR_T)rmem->base,
+			    (IMG_SIZE_T)rmem->size, IMG_NULL, HOST_PAGESIZE(),
+			    IMG_NULL, IMG_NULL, IMG_NULL, IMG_NULL);
+	if (!psArena) {
+		dev_err(dev, "no arena for the memory-region; GPU buffers in main memory\n");
+		return IMG_NULL;
+	}
+	dev_info(dev, "GPU buffers in %pa, %pa bytes\n", &rmem->base, &rmem->size);
+	return psArena;
+}
 
 IMG_UINT32 PVRSRV_BridgeDispatchKM(IMG_UINT32	Ioctl,
 								   IMG_BYTE		*pInBuf,
@@ -425,9 +493,10 @@ PVRSRV_ERROR SysInitialise(IMG_VOID)
 				psDeviceMemoryHeap = psDevMemoryInfo->psDeviceMemoryHeap;
 
 				/* specify the backing store for all SGX heaps */
+				gpsLocalMemArena = SysCreateLocalMemArena();
 				for(i=0; i<psDevMemoryInfo->ui32HeapCount; i++)
 				{
-					psDeviceMemoryHeap[i].ui32Attribs |= PVRSRV_BACKINGSTORE_SYSMEM_NONCONTIG;
+					SysSetHeapBackingStore(&psDeviceMemoryHeap[i]);
 				}
 
 				gpsSGXDevNode = psDeviceNode;
@@ -671,6 +740,11 @@ PVRSRV_ERROR SysDeinitialise (SYS_DATA *psSysData)
 #endif	/* defined(NO_HARDWARE) */
 
 	
+	if (gpsLocalMemArena) {
+		RA_Delete(gpsLocalMemArena);
+		gpsLocalMemArena = IMG_NULL;
+	}
+
 	gpsSysSpecificData->ui32SysSpecificData = 0;
 	gpsSysSpecificData->bSGXInitComplete = IMG_FALSE;
 
