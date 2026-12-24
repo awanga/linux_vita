@@ -813,6 +813,23 @@ static struct dma_buf *vita_gem_prime_export(struct drm_gem_object *obj, int fla
 	return drm_gem_dmabuf_export(obj->dev, &exp_info);
 }
 
+/*
+ * A buffer of this device comes back as itself, as drm_gem_prime_import()
+ * does for the generic export: an attachment would make it a new object,
+ * one with no dumb-buffer mapping.
+ */
+static struct drm_gem_object *vita_gem_prime_import(struct drm_device *drm,
+						    struct dma_buf *dma_buf)
+{
+	struct drm_gem_object *obj = dma_buf->priv;
+
+	if (dma_buf->ops == &vita_dmabuf_ops && obj->dev == drm) {
+		drm_gem_object_get(obj);
+		return obj;
+	}
+	return drm_gem_prime_import(drm, dma_buf);
+}
+
 static const struct drm_gem_object_funcs vita_gem_funcs = {
 	.free = drm_gem_dma_object_free,
 	.print_info = drm_gem_dma_object_print_info,
@@ -855,6 +872,7 @@ static const struct drm_driver vita_drm_driver = {
 	.fops = &vita_drm_fops,
 	DRM_GEM_DMA_DRIVER_OPS_WITH_DUMB_CREATE(vita_drm_dumb_create),
 	.gem_create_object = vita_gem_create_object,
+	.gem_prime_import = vita_gem_prime_import,
 	.name = "vita-drm",
 	.desc = "PlayStation Vita display",
 	.date = "20261213",
