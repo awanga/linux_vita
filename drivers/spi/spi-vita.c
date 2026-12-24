@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0
 // Copyright (C) 2021 Sergi Granell
 
+#include <linux/bitrev.h>
 #include <linux/clk.h>
 #include <linux/delay.h>
 #include <linux/device.h>
 #include <linux/interrupt.h>
 #include <linux/io.h>
+#include <linux/iopoll.h>
 #include <linux/module.h>
 #include <linux/platform_device.h>
 #include <linux/pm_runtime.h>
@@ -21,6 +23,12 @@
 #define SPI_INT_STAT	0x24
 #define SPI_RXFIFO_STAT	0x28
 #define SPI_TXFIFO_STAT	0x2C
+
+#define SPI_FIFO_LEVEL		0x7F
+/* Control value under which the FIFO words form one bit stream. */
+#define SPI_CONTROL_STREAM	0x30001
+#define SPI_FIFO_WORD_BITS	16
+#define SPI_POLL_TIMEOUT_US	20000
 
 struct vita_spi {
 	struct spi_controller	*ctlr;
@@ -103,6 +111,70 @@ static void vita_spi_transfer_recv(struct vita_spi *vspi, u8 *rx_buf, int len)
 	vita_spi_read(vspi, SPI_STATUS);
 }
 
+static int vita_spi_push(struct vita_spi *vspi, u32 word)
+{
+	u32 level;
+	int ret;
+
+	ret = readl_poll_timeout(vspi->regs + SPI_TXFIFO_STAT, level,
+				 (level & SPI_FIFO_LEVEL) != SPI_FIFO_LEVEL, 1,
+				 SPI_POLL_TIMEOUT_US);
+	if (!ret)
+		vita_spi_write(vspi, SPI_TXFIFO, word);
+	return ret;
+}
+
+/*
+ * Words of any other size go out as one bit stream, least significant bit
+ * first, packed into the 16-bit FIFO words.  The stream is padded with zero
+ * words up to a FIFO word boundary: the controller shifts out whole FIFO
+ * words only.  (For a MIPI DBI panel a zero word is a NOP.)
+ */
+static int vita_spi_transfer_stream(struct vita_spi *vspi,
+				    struct spi_device *spi,
+				    struct spi_transfer *tfr)
+{
+	unsigned int bpw = tfr->bits_per_word;
+	unsigned int n = tfr->len / 2, i = 0, nbits = 0;
+	const u16 *tx = tfr->tx_buf;
+	u32 acc = 0, v;
+	int ret = 0, stop;
+
+	while (vita_spi_read_fifo_available(vspi) > 0)
+		vita_spi_read(vspi, SPI_RXFIFO);
+	vita_spi_write(vspi, SPI_CONTROL, SPI_CONTROL_STREAM);
+	vita_spi_write(vspi, SPI_STATUS, 1);
+
+	while (!ret && (i < n || nbits)) {
+		u32 w = 0;
+
+		if (i < n) {
+			w = tx[i++] & GENMASK(bpw - 1, 0);
+			if (!(spi->mode & SPI_LSB_FIRST))
+				w = bitrev16(w) >> (16 - bpw);
+		}
+		acc |= w << nbits;
+		nbits += bpw;
+		while (!ret && nbits >= SPI_FIFO_WORD_BITS) {
+			ret = vita_spi_push(vspi, acc & 0xffff);
+			acc >>= SPI_FIFO_WORD_BITS;
+			nbits -= SPI_FIFO_WORD_BITS;
+		}
+	}
+	if (!ret)
+		ret = readl_poll_timeout(vspi->regs + SPI_TXFIFO_STAT, v,
+					 !(v & SPI_FIFO_LEVEL), 1,
+					 SPI_POLL_TIMEOUT_US);
+
+	vita_spi_write(vspi, SPI_STATUS, 0);
+	stop = readl_poll_timeout(vspi->regs + SPI_STATUS, v, !(v & 1), 1,
+				  SPI_POLL_TIMEOUT_US);
+	while (vita_spi_read_fifo_available(vspi) > 0)
+		vita_spi_read(vspi, SPI_RXFIFO);
+	vita_spi_write(vspi, SPI_CONTROL, SPI_CONTROL_STREAM);
+	return ret ?: stop;
+}
+
 static int vita_spi_transfer_one(struct spi_controller *ctlr,
 				 struct spi_device *spi,
 				 struct spi_transfer *tfr)
@@ -112,6 +184,13 @@ static int vita_spi_transfer_one(struct spi_controller *ctlr,
 
 	//pr_info("vita_spi_transfer_one. tx_buf: 0x%X, rx_buf: 0x%X, len: 0x%X\n",
 	//       tfr->tx_buf, tfr->rx_buf, tfr->len);
+
+	if (tfr->bits_per_word != 8) {
+		/* Reading a stream back is not implemented. */
+		if (tfr->rx_buf)
+			return -EOPNOTSUPP;
+		return vita_spi_transfer_stream(vspi, spi, tfr);
+	}
 
 	if (tfr->rx_buf) {
 		vita_spi_transfer_recv(vspi, tfr->rx_buf, tfr->len);
@@ -139,7 +218,7 @@ static int vita_spi_probe(struct platform_device *pdev)
 
 	ctlr->transfer_one = vita_spi_transfer_one;
 	ctlr->mode_bits = SPI_CPOL | SPI_CPHA | SPI_CS_HIGH | SPI_LSB_FIRST;
-	ctlr->bits_per_word_mask = SPI_BPW_MASK(8);
+	ctlr->bits_per_word_mask = SPI_BPW_MASK(8) | SPI_BPW_MASK(9);
 	ctlr->dev.of_node = pdev->dev.of_node;
 	ctlr->auto_runtime_pm = true;
 
