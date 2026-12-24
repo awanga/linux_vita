@@ -126,7 +126,9 @@
 #define IFTU_CREG_PLANE_SYNC(idx) (0x14U + (idx) * 0x08U)
 #define IFTU_CREG_ALPHA_BLEND 0x20U
 #define IFTU_BLEND_PLANE_A_ONLY 0x00U
-#define IFTU_BLEND_PLANE_B_OVER_A 0x04U
+/* Plane B over plane A: B * Ba + A * (1 - Ba), or B + A * (1 - Ba) */
+#define IFTU_BLEND_COVERAGE 0x00U
+#define IFTU_BLEND_PREMULTI 0x02U
 
 /* DSI scanout & VBlank interrupt registers (0xE5050000 Bus 0, 0xE5060000 Bus 1) */
 #define DSI_REG_START 0x000U
@@ -369,11 +371,6 @@ static void vita_iftu_commit_plane(struct vita_drm_device *vdev,
 
 	fourcc = fb->format->format;
 	iftu_fmt = vita_drm_to_iftu_fmt(fourcc);
-	/* The overlay blends a per-pixel alpha only in the premultiplied formats. */
-	if (idx == 1U && fourcc == DRM_FORMAT_ARGB8888)
-		iftu_fmt = IFTU_FMT_RGBX8888_MULT;
-	else if (idx == 1U && fourcc == DRM_FORMAT_ABGR8888)
-		iftu_fmt = IFTU_FMT_BGRX8888_MULT;
 
 	crop_x = pstate->src.x1 >> 16;
 	crop_y = pstate->src.y1 >> 16;
@@ -502,23 +499,30 @@ static void vita_iftu_commit_plane(struct vita_drm_device *vdev,
 	writel(0U, regs + base + IFTU_CFG_CTRL);
 
 	if (idx == 1U) {
-		u32 alpha8 = pstate->alpha >> 8;
+		u32 alpha8 = pstate->alpha >> 8, blend;
 		bool is_yuv = (fourcc == DRM_FORMAT_NV12 ||
 			       fourcc == DRM_FORMAT_YUV420 ||
 			       fourcc == DRM_FORMAT_YVU420);
+		bool pixel_alpha = fb->format->has_alpha &&
+				   pstate->pixel_blend_mode != DRM_MODE_BLEND_PIXEL_NONE;
 
 		/*
-		 * Keep Plane A (P0) alpha registers untouched (+0x8C=0, +0xA0=0
-		 * for XRGB8888 scanout); configure Plane B constant/per-pixel
-		 * alpha and CREG merge mode 0x04 (Plane B over Plane A).
+		 * Plane B's alpha is the pixels' (+0xA0 = 1) or the plane's
+		 * (+0x8C), never both (vita_overlay_atomic_check); plane A's
+		 * alpha registers stay as they are.
 		 */
+		if (pixel_alpha)
+			blend = pstate->pixel_blend_mode == DRM_MODE_BLEND_COVERAGE ?
+					IFTU_BLEND_COVERAGE : IFTU_BLEND_PREMULTI;
+		else
+			blend = alpha8 == 0xff ? IFTU_BLEND_PREMULTI : IFTU_BLEND_COVERAGE;
 		writel(is_yuv ? 1U : 0U, regs + IFTU_PLANE_CSC_CTRL);
 		writel(0U, regs + IFTU_PLANE_CSC_MODE);
-		writel(alpha8, regs + IFTU_PLANE_ALPHA_VALUE);
-		writel(0U, regs + IFTU_PLANE_ALPHA_CTRL);
+		writel(pixel_alpha ? 0U : alpha8, regs + IFTU_PLANE_ALPHA_VALUE);
+		writel(pixel_alpha ? 1U : 0U, regs + IFTU_PLANE_ALPHA_CTRL);
 		writel(3U, regs + IFTU_PLANE_CSC_COMMIT);
 
-		writel(IFTU_BLEND_PLANE_B_OVER_A, vdev->creg_regs + IFTU_CREG_ALPHA_BLEND);
+		writel(blend, vdev->creg_regs + IFTU_CREG_ALPHA_BLEND);
 		ctrl2 = readl(vdev->creg_regs + IFTU_CREG_CTRL2) |
 			IFTU_CREG_CTRL2_ALPHA_EN;
 		writel(ctrl2, vdev->creg_regs + IFTU_CREG_CTRL2);
@@ -582,6 +586,12 @@ static int vita_overlay_atomic_check(struct drm_plane *plane,
 
 	if (!new_pstate->crtc)
 		return 0;
+
+	/* The plane blends with its pixels' alpha or its own, not both. */
+	if (new_pstate->fb && new_pstate->fb->format->has_alpha &&
+	    new_pstate->pixel_blend_mode != DRM_MODE_BLEND_PIXEL_NONE &&
+	    new_pstate->alpha != DRM_BLEND_ALPHA_OPAQUE)
+		return -EINVAL;
 
 	crtc_state = drm_atomic_get_new_crtc_state(state, new_pstate->crtc);
 	return drm_atomic_helper_check_plane_state(
@@ -1449,6 +1459,9 @@ static int vita_drm_kms_init(struct vita_drm_device *vdev, struct drm_bridge *br
 		return ret;
 	drm_plane_helper_add(&vdev->overlay, &vita_overlay_helper_funcs);
 	drm_plane_create_alpha_property(&vdev->overlay);
+	drm_plane_create_blend_mode_property(&vdev->overlay, BIT(DRM_MODE_BLEND_PIXEL_NONE) |
+							     BIT(DRM_MODE_BLEND_PREMULTI) |
+							     BIT(DRM_MODE_BLEND_COVERAGE));
 	drm_plane_create_zpos_immutable_property(&vdev->overlay, 1);
 
 	if (vdev->panel == VITA_PANEL_HDMI && !bridge) {
