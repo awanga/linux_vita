@@ -2,8 +2,9 @@
 /*
  * PlayStation Vita display (IFTU planes on the DSI/HDMI output)
  *
- * The bootloader has already set up the panel or HDMI link; this driver only
- * points the IFTU planes at framebuffers.  Each plane has two shadow
+ * The bootloader has already set up the panel or HDMI link, and this driver
+ * adopts it running.  Across a system sleep, given its link's clocks and
+ * resets, it takes the head down and brings it up cold.  Each plane has two shadow
  * configuration banks: a commit fills the inactive bank and selects it, and
  * the switch latches at the next vblank, so flips do not tear.
  *
@@ -13,13 +14,20 @@
  * Copyright (C) 2026 Zachary Powell
  */
 
+#include <linux/clk.h>
+#include <linux/delay.h>
 #include <linux/dma-buf.h>
 #include <linux/interrupt.h>
 #include <linux/io.h>
+#include <linux/iopoll.h>
+#include <linux/mfd/syscon.h>
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/of_reserved_mem.h>
 #include <linux/platform_device.h>
+#include <linux/pm.h>
+#include <linux/regmap.h>
+#include <linux/reset.h>
 #include <linux/spinlock.h>
 
 #include <drm/drm_aperture.h>
@@ -53,6 +61,7 @@
 /* IFTU Plane registers (Bus 0: 0xE5020000, Bus 1: 0xE5030000; stride 0x1000) */
 #define IFTU_PLANE_OFFSET(idx) ((idx) * 0x1000U)
 #define IFTU_PLANE_STATUS 0x004U
+#define IFTU_PLANE_INT_STATUS 0x040U
 #define IFTU_PLANE_CSC_COMMIT 0x050U
 #define IFTU_PLANE_DITHER_CTRL 0x058U
 #define IFTU_PLANE_BG_Y 0x080U
@@ -117,10 +126,33 @@
 #define IFTU_BLEND_PLANE_B_OVER_A 0x04U
 
 /* DSI scanout & VBlank interrupt registers (0xE5050000 Bus 0, 0xE5060000 Bus 1) */
+#define DSI_REG_START 0x000U
+#define DSI_REG_BUSY 0x048U
 #define DSI_REG_SCANLINE 0x4CU
 #define DSI_REG_IRQ_STATUS 0x50U
 #define DSI_REG_IRQ_ENABLE 0x54U
 #define DSI_IRQ_VBLANK_BIT BIT(1)
+#define DSI_REG_SEQ_STATUS 0x414U
+#define DSI_SEQ_HS_DONE BIT(24)
+#define DSI_REG_SEQ_FIFO 0x500U
+#define DSI_REG_SEQ_MODE 0x504U
+#define DSI_REG_SEQ_COMMIT 0x508U
+#define DSI_REG_SEQ_ACK 0x50CU
+#define DSI_REG_SEQ_CLEAR 0x514U
+#define DSI_REG_SEQ_RESET 0x518U
+#define DSI_REG_SEQ_RUN 0x51CU
+#define DSI_REG_PHY_START 0x804U
+#define DSI_REG_PHY_TABLE 0x810U /* 9 words */
+#define DSI_REG_PHY_LANES 0x834U
+#define DSI_REG_PHY_CLK_CONT 0x838U
+#define DSI_REG_PHY_83C 0x83CU
+#define DSI_REG_LANE_CFG(n) (0x900U + (n) * 4U)
+#define DSI_REG_LANE(n) (0x940U + (n) * 4U)
+
+/* Pervasive misc: the SoC revision, and a word per link, 0 while it runs */
+#define PERV_MISC_SOC_REV 0x000U
+#define PERV_MISC_SOC_REV_MASK 0x1ff00U
+#define PERV_MISC_DSI(link) (0x140U + (link) * 8U)
 
 enum vita_panel_kind {
 	VITA_PANEL_OLED = 0,
@@ -155,6 +187,18 @@ struct vita_drm_device {
 	struct mutex panel_lock;
 	struct drm_panel *drm_panel;
 	bool crtc_on;
+
+	/*
+	 * The link's PLL, gate and reset and the misc block, all or none: a
+	 * head without them stays up across a system sleep.  After a cold
+	 * start the link waits in LP-11 for the CRTC to start its video.
+	 */
+	const struct vita_head *head;
+	struct clk *pll;
+	struct clk *dsi_clk;
+	struct reset_control *dsi_rst;
+	struct regmap *misc;
+	bool video_pending;
 	u32 width;
 	u32 height;
 	u32 dst_x;
@@ -623,9 +667,362 @@ vita_crtc_mode_valid(struct drm_crtc *crtc, const struct drm_display_mode *mode)
 	return MODE_OK;
 }
 
+/*
+ * The head's cold start and stop, as the PSVitaAOSP kernel's display driver
+ * runs them: the link's PLL, gate and reset, the D-PHY table and the
+ * sequencer program that bring the link up in LP-11, the planes blank, and
+ * the video timing that starts the stream.  Each panel kind has its own.
+ */
+struct vita_dsi_reg {
+	u16 reg;
+	u32 val;
+};
+
+struct vita_head {
+	unsigned int link; /* DSI0 or DSI1 */
+	unsigned int lanes;
+	unsigned long hs_rate;
+	const u32 *phy[2]; /* by SoC revision: before and from 0x100 */
+	const u32 *program;
+	unsigned int program_len;
+	const struct vita_dsi_reg *timing;
+	unsigned int timing_len;
+	bool clk_continuous;
+	const u32 *csc0; /* plane A's two matrices, as vita_csc0_bt709_regs */
+	const u32 *csc1;
+};
+
+static const u32 vita_oled_phy_rev0[9] = {
+	0x2bcf, 0x0006, 0x0f05, 0x0001, 0x0806, 0x4906, 0x0016, 0x0003, 0x0020,
+};
+
+static const u32 vita_oled_phy_rev1[9] = {
+	0x2bcf, 0x0006, 0x1007, 0x0001, 0x0808, 0x4906, 0x0016, 0x0003, 0x0020,
+};
+
+static const u32 vita_oled_program[] = {
+	0x0407ffff, 0xa3000082, 0x28000004, 0x10000001, 0x400b4019,
+	0x0402002c, 0x28000001, 0x10000021, 0x400b4019, 0x0403021f,
+	0x28000001, 0x10000021, 0x40000219, 0x400b403e, 0x04020003,
+	0x28000001, 0x10000021, 0x400b4019, 0x0c000000,
+};
+
+static const struct vita_dsi_reg vita_oled_timing[] = {
+	{ 0x004, 0x00000000 }, { 0x008, 0x00000c4e }, { 0x00c, 0x00000252 },
+	{ 0x010, 0x00010001 }, { 0x014, 0x00d20c13 }, { 0x01c, 0x002e024f },
+	{ 0x024, 0x00c60001 }, { 0x02c, 0x00010001 }, { 0x030, 0x00040c4e },
+	{ 0x03c, 0x00000001 }, { 0x040, 0x014f0026 }, { 0x05c, 0x00010001 },
+	{ 0x060, 0x002e0001 }, { 0x06c, 0x41570001 }, { 0x070, 0x00000000 },
+};
+
+static const u32 vita_lcd_phy[9] = {
+	0x2bcf, 0x0006, 0x1108, 0x0001, 0x0809, 0x4906, 0x0065, 0x0003, 0x0020,
+};
+
+static const u32 vita_lcd_program[] = {
+	0x0407ffff, 0xa3000082, 0x28000004, 0x10000001, 0x400b7819,
+	0x04020023, 0x28000001, 0x10000021, 0x400b7819, 0x0403021f,
+	0x28000001, 0x10000021, 0x40003219, 0x400b403e, 0x04020003,
+	0x28000001, 0x10000021, 0x400b7819, 0x0c000000,
+};
+
+static const struct vita_dsi_reg vita_lcd_timing[] = {
+	{ 0x004, 0x00000000 }, { 0x008, 0x00000d20 }, { 0x00c, 0x00000249 },
+	{ 0x010, 0x00010001 }, { 0x014, 0x00480b89 }, { 0x01c, 0x00250246 },
+	{ 0x024, 0x000c0001 }, { 0x02c, 0x00010001 }, { 0x030, 0x00040d20 },
+	{ 0x03c, 0x00000001 }, { 0x040, 0x0142001d }, { 0x05c, 0x00010001 },
+	{ 0x060, 0x00250001 }, { 0x06c, 0x41490001 }, { 0x070, 0x00000000 },
+};
+
+static const u32 vita_hdmi_phy[9] = {
+	0x39f5, 0x0007, 0x1507, 0x0005, 0x0507, 0x4871, 0x000b, 0x0000, 0x0020,
+};
+
+static const u32 vita_hdmi_program[] = {
+	0x040dffff, 0xa30000a4, 0x28000004, 0x10000001, 0x28000002, 0x10000031,
+	0x04030003, 0x28000001, 0x10000021, 0x28000002, 0x10000031, 0x28000008,
+	0x10000011, 0x28000002, 0x10000031, 0x04030012, 0x28000001, 0x10000021,
+	0x28000002, 0x10000031, 0x040502cf, 0x28000001, 0x10000021, 0x28000002,
+	0x10000031, 0x28000010, 0x400f003e, 0x04030004, 0x28000001, 0x10000021,
+	0x28000002, 0x10000031, 0x0c000000,
+};
+
+static const struct vita_dsi_reg vita_hdmi_timing[] = {
+	{ 0x004, 0x00000000 }, { 0x008, 0x00000ce4 }, { 0x00c, 0x000002ee },
+	{ 0x010, 0x00010001 }, { 0x014, 0x02080c09 }, { 0x01c, 0x001902ea },
+	{ 0x024, 0x00500001 }, { 0x02c, 0x00010001 }, { 0x030, 0x00050ce4 },
+	{ 0x03c, 0x00000001 }, { 0x040, 0x01880011 }, { 0x05c, 0x00010001 },
+	{ 0x060, 0x00190001 }, { 0x06c, 0x41900001 }, { 0x070, 0x00000000 },
+};
+
+/* The panel's plane A: full-range RGB out, no offsets */
+static const u32 vita_panel_csc0[] = {
+	0x0000, 0x0202, 0x0200, 0x0000, 0x0326, 0x0200,
+	0x0FA1, 0x0F11, 0x0200, 0x03B6, 0x0000,
+};
+
+static const u32 vita_panel_csc1[] = {
+	0x0000, 0x0000, 0x0200, 0x0000, 0x0000, 0x0000, 0x0200, 0x0000,
+	0x0000, 0x0000, 0x0200, 0x03FF, 0x0000, 0x03FF, 0x0000,
+};
+
+/* HDMI's plane A: scaled into 16-235, the offset left to plane B */
+static const u32 vita_hdmi_csc1[] = {
+	0x0000, 0x0000, 0x01B7, 0x0000, 0x0000, 0x0000, 0x01B7, 0x0000,
+	0x0000, 0x0000, 0x01B7, 0x03AC, 0x0000, 0x03AC, 0x0000,
+};
+
+static const struct vita_head vita_heads[] = {
+	[VITA_PANEL_OLED] = {
+		.link = 0,
+		.lanes = 2,
+		.hs_rate = 224310000,
+		.phy = { vita_oled_phy_rev0, vita_oled_phy_rev1 },
+		.program = vita_oled_program,
+		.program_len = ARRAY_SIZE(vita_oled_program),
+		.timing = vita_oled_timing,
+		.timing_len = ARRAY_SIZE(vita_oled_timing),
+		.csc0 = vita_panel_csc0,
+		.csc1 = vita_panel_csc1,
+	},
+	[VITA_PANEL_LCD] = {
+		.link = 0,
+		.lanes = 2,
+		.hs_rate = 235640000,
+		.phy = { vita_lcd_phy, vita_lcd_phy },
+		.program = vita_lcd_program,
+		.program_len = ARRAY_SIZE(vita_lcd_program),
+		.timing = vita_lcd_timing,
+		.timing_len = ARRAY_SIZE(vita_lcd_timing),
+		.csc0 = vita_panel_csc0,
+		.csc1 = vita_panel_csc1,
+	},
+	[VITA_PANEL_HDMI] = {
+		.link = 1,
+		.lanes = 3,
+		.hs_rate = 296703000,
+		.phy = { vita_hdmi_phy, vita_hdmi_phy },
+		.program = vita_hdmi_program,
+		.program_len = ARRAY_SIZE(vita_hdmi_program),
+		.timing = vita_hdmi_timing,
+		.timing_len = ARRAY_SIZE(vita_hdmi_timing),
+		.clk_continuous = true,
+		.csc0 = vita_csc0_bt709_regs,
+		.csc1 = vita_hdmi_csc1,
+	},
+};
+
+/* The link up in LP-11: its lanes, the D-PHY table, the sequencer program */
+static void vita_dsi_link_up(struct vita_drm_device *vdev, u32 soc_rev)
+{
+	const struct vita_head *head = vdev->head;
+	void __iomem *dsi = vdev->dsi_regs;
+	const u32 *phy = head->phy[soc_rev > 0xff];
+	unsigned int i;
+
+	writel(0, dsi + DSI_REG_IRQ_ENABLE);
+	writel(1, dsi + DSI_REG_SEQ_RESET);
+	if (soc_rev)
+		for (i = 0; i <= head->lanes; i++)
+			writel((readl(dsi + DSI_REG_LANE_CFG(i)) & ~3U) | 2U,
+			       dsi + DSI_REG_LANE_CFG(i));
+	for (i = 0; i <= head->lanes; i++)
+		writel(0x200, dsi + DSI_REG_LANE(i));
+	for (i = 0; i < 9; i++)
+		writel(phy[i], dsi + DSI_REG_PHY_TABLE + i * 4U);
+	writel(phy[1] | phy[1] << 16, dsi + DSI_REG_PHY_83C);
+	writel(GENMASK(head->lanes, 0), dsi + DSI_REG_PHY_LANES);
+	writel(0, dsi + DSI_REG_PHY_CLK_CONT);
+	writel(1, dsi + DSI_REG_PHY_START);
+	writel(0xffffffff, dsi + DSI_REG_SEQ_CLEAR);
+	for (i = 0; i < head->program_len; i++)
+		writel(head->program[i], dsi + DSI_REG_SEQ_FIFO);
+	writel(1, dsi + DSI_REG_SEQ_RUN);
+}
+
+/* The video stream; the vblank interrupt stays the CRTC's to enable. */
+static void vita_dsi_video_on(struct vita_drm_device *vdev)
+{
+	const struct vita_head *head = vdev->head;
+	void __iomem *dsi = vdev->dsi_regs;
+	unsigned int i;
+
+	for (i = 0; i < head->timing_len; i++)
+		writel(head->timing[i].val, dsi + head->timing[i].reg);
+	writel(readl(dsi + DSI_REG_IRQ_STATUS), dsi + DSI_REG_IRQ_STATUS);
+	writel(head->clk_continuous, dsi + DSI_REG_PHY_CLK_CONT);
+	writel(0xffffffff, dsi + DSI_REG_SEQ_COMMIT);
+	writel(1, dsi + DSI_REG_START);
+}
+
+/* The video's end, a blanking packet, then the link down */
+static void vita_dsi_link_down(struct vita_drm_device *vdev)
+{
+	unsigned int lanes = vdev->head->lanes, i;
+	void __iomem *dsi = vdev->dsi_regs;
+	u32 v;
+
+	writel(0, dsi + DSI_REG_IRQ_ENABLE);
+	writel(12, dsi + DSI_REG_SEQ_MODE);
+	readl(dsi + DSI_REG_SEQ_MODE);
+	writel(readl(dsi + DSI_REG_SEQ_STATUS), dsi + DSI_REG_SEQ_ACK);
+	if (readl_poll_timeout(dsi + DSI_REG_SEQ_STATUS, v, !(v & DSI_SEQ_HS_DONE), 10, 50000))
+		drm_warn(&vdev->drm, "DSI sequencer did not go idle (%#x)\n", v);
+	writel(lanes == 3 ? 0xa30000a4 : 0xa30000a2, dsi + DSI_REG_SEQ_FIFO);
+	writel(0x40000019, dsi + DSI_REG_SEQ_FIFO);
+	writel(lanes == 3 ? 0x30000079 : 0x30000039, dsi + DSI_REG_SEQ_FIFO);
+	writel(0xa6002000, dsi + DSI_REG_SEQ_FIFO);
+	writel(0x18000001, dsi + DSI_REG_SEQ_FIFO);
+	writel(0xffffffff, dsi + DSI_REG_SEQ_COMMIT);
+	if (readl_poll_timeout(dsi + DSI_REG_SEQ_STATUS, v, v & DSI_SEQ_HS_DONE, 10, 50000))
+		drm_warn(&vdev->drm, "DSI blanking packet not sent (%#x)\n", v);
+	writel(0xffffffff, dsi + DSI_REG_SEQ_CLEAR);
+	writel(DSI_SEQ_HS_DONE, dsi + DSI_REG_SEQ_ACK);
+	writel(12, dsi + DSI_REG_SEQ_MODE);
+	readl(dsi + DSI_REG_SEQ_MODE);
+	writel(0, dsi + DSI_REG_START);
+	readl(dsi + DSI_REG_START);
+
+	msleep(42);
+
+	if (readl_poll_timeout(dsi + DSI_REG_BUSY, v, !(v & 0xf), 10, 100000))
+		drm_warn(&vdev->drm, "DSI still busy (%#x)\n", v);
+	writel(0xffffffff, dsi + DSI_REG_SEQ_CLEAR);
+	for (i = 0; i <= lanes; i++)
+		writel(1, dsi + DSI_REG_LANE(i));
+	writel(0, dsi + DSI_REG_PHY_LANES);
+	writel(1, dsi + DSI_REG_PHY_START);
+	readl(dsi + 0x410);
+}
+
+/* A plane blank in both banks at the head's size, with its matrices */
+static void vita_iftu_plane_cold(struct vita_drm_device *vdev, unsigned int idx,
+				 const u32 *csc0, const u32 *csc1)
+{
+	void __iomem *regs = vdev->plane_regs + IFTU_PLANE_OFFSET(idx);
+	unsigned int b, i;
+
+	writel(0x108, regs + IFTU_PLANE_DITHER_CTRL);
+	writel(1, regs + IFTU_PLANE_CSC_MODE);
+	for (i = 0; i < ARRAY_SIZE(vita_csc0_bt709_regs); i++)
+		writel(csc0[i], regs + IFTU_PLANE_CSC0_BASE + i * 4U);
+	for (i = 0; i < ARRAY_SIZE(vita_csc1_studio_regs); i++)
+		writel(csc1[i], regs + IFTU_PLANE_CSC1_BASE + i * 4U);
+	writel(0, regs + IFTU_PLANE_BG_Y);
+	writel(0, regs + IFTU_PLANE_BG_CB);
+	writel(0, regs + IFTU_PLANE_BG_CR);
+	writel(0xff, regs + IFTU_PLANE_ALPHA_VALUE);
+	writel(0, regs + IFTU_PLANE_ALPHA_CTRL);
+
+	for (b = 0; b < 2; b++) {
+		void __iomem *cfg = regs + IFTU_CFG_BASE(b);
+
+		writel(IFTU_FMT_BGRX8888_MULT, cfg + IFTU_CFG_DST_FMT);
+		writel(vdev->width, cfg + IFTU_CFG_MAX_DST_W);
+		writel(vdev->height, cfg + IFTU_CFG_MAX_DST_H);
+		writel(1, cfg + IFTU_CFG_CTRL);
+		writel(IFTU_FMT_BGRX8888, cfg + IFTU_CFG_PIXELFMT);
+		writel(vdev->width, cfg + IFTU_CFG_WIDTH);
+		writel(vdev->height, cfg + IFTU_CFG_HEIGHT);
+		writel(0, cfg + IFTU_CFG_VTOP_PAD);
+		writel(0, cfg + IFTU_CFG_VBOT_PAD);
+		writel(0, cfg + IFTU_CFG_HLEFT_PAD);
+		writel(0, cfg + IFTU_CFG_HRIGHT_PAD);
+		writel(0x10000, cfg + IFTU_CFG_SCALE_W);
+		writel(0x10000, cfg + IFTU_CFG_SCALE_H);
+	}
+}
+
+static void vita_iftu_plane_off(struct vita_drm_device *vdev, unsigned int idx)
+{
+	void __iomem *regs = vdev->plane_regs + IFTU_PLANE_OFFSET(idx);
+
+	writel(1, regs + IFTU_CFG_BASE(0) + IFTU_CFG_CTRL);
+	writel(1, regs + IFTU_CFG_BASE(1) + IFTU_CFG_CTRL);
+	writel(0, regs + IFTU_PLANE_CSC_COMMIT);
+	writel(0, regs + IFTU_PLANE_INT_STATUS);
+	readl(regs + IFTU_PLANE_INT_STATUS);
+}
+
+static void vita_head_down(struct vita_drm_device *vdev)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&vdev->hw_lock, flags);
+	vita_iftu_plane_off(vdev, 0);
+	vita_iftu_plane_off(vdev, 1);
+	spin_unlock_irqrestore(&vdev->hw_lock, flags);
+
+	vita_dsi_link_down(vdev);
+	regmap_write(vdev->misc, PERV_MISC_DSI(vdev->head->link), 1);
+	clk_disable_unprepare(vdev->dsi_clk);
+	reset_control_assert(vdev->dsi_rst);
+	clk_disable_unprepare(vdev->pll);
+	vdev->video_pending = false;
+}
+
+static int vita_head_up(struct vita_drm_device *vdev)
+{
+	unsigned long flags;
+	u32 soc_rev;
+	int ret;
+
+	ret = regmap_read(vdev->misc, PERV_MISC_SOC_REV, &soc_rev);
+	if (ret)
+		return ret;
+	soc_rev &= PERV_MISC_SOC_REV_MASK;
+
+	ret = clk_set_rate(vdev->pll, vdev->head->hs_rate);
+	if (ret)
+		return ret;
+	ret = clk_prepare_enable(vdev->pll);
+	if (ret)
+		return ret;
+	ret = clk_prepare_enable(vdev->dsi_clk);
+	if (ret)
+		goto err_pll;
+	ret = reset_control_deassert(vdev->dsi_rst);
+	if (ret)
+		goto err_clk;
+	regmap_write(vdev->misc, PERV_MISC_DSI(vdev->head->link), 0);
+	vita_dsi_link_up(vdev, soc_rev);
+
+	spin_lock_irqsave(&vdev->hw_lock, flags);
+	vita_iftu_plane_cold(vdev, 0, vdev->head->csc0, vdev->head->csc1);
+	writel(0, vdev->creg_regs + IFTU_CREG_CFG_SEL(0));
+	writel(0, vdev->creg_regs + IFTU_CREG_CTRL2);
+	writel(1, vdev->creg_regs + IFTU_CREG_CTRL);
+	/* Plane A's setup lands before plane B's. */
+	mb();
+	vita_iftu_plane_cold(vdev, 1, vita_csc0_bt709_regs, vita_csc1_studio_regs);
+	writel(IFTU_BLEND_PLANE_A_ONLY, vdev->creg_regs + IFTU_CREG_ALPHA_BLEND);
+	writel(0, vdev->creg_regs + IFTU_CREG_CFG_SEL(1));
+	writel(IFTU_CREG_CTRL2_ALPHA_EN, vdev->creg_regs + IFTU_CREG_CTRL2);
+	writel(1, vdev->creg_regs + IFTU_CREG_CTRL);
+	readl(vdev->creg_regs + IFTU_CREG_CTRL);
+	spin_unlock_irqrestore(&vdev->hw_lock, flags);
+	vita_iftu_init_overlay_csc(vdev);
+
+	vdev->video_pending = true;
+	return 0;
+
+err_clk:
+	clk_disable_unprepare(vdev->dsi_clk);
+err_pll:
+	clk_disable_unprepare(vdev->pll);
+	return ret;
+}
+
+/* A cold head's video starts between the panel's power-up and its display on. */
 static void vita_panel_on(struct vita_drm_device *vdev)
 {
-	if (drm_panel_prepare(vdev->drm_panel) == 0)
+	int ret = vdev->drm_panel ? drm_panel_prepare(vdev->drm_panel) : 0;
+
+	if (vdev->video_pending) {
+		vita_dsi_video_on(vdev);
+		vdev->video_pending = false;
+	}
+	if (!ret && vdev->drm_panel)
 		drm_panel_enable(vdev->drm_panel);
 }
 
@@ -643,8 +1040,7 @@ static void vita_crtc_atomic_enable(struct drm_crtc *crtc,
 	drm_crtc_vblank_on(crtc);
 	mutex_lock(&vdev->panel_lock);
 	vdev->crtc_on = true;
-	if (vdev->drm_panel)
-		vita_panel_on(vdev);
+	vita_panel_on(vdev);
 	mutex_unlock(&vdev->panel_lock);
 }
 
@@ -987,6 +1383,36 @@ static void vita_drm_unregister_dsi_host(void *host)
 	mipi_dsi_host_unregister(host);
 }
 
+/*
+ * The link's clocks, reset and misc block, for a cold start.  The head runs
+ * as the boot firmware left it, and enabling its clocks only counts that.
+ */
+static int vita_drm_get_head(struct vita_drm_device *vdev)
+{
+	struct device *dev = vdev->drm.dev;
+
+	vdev->pll = devm_clk_get_optional_enabled(dev, "pll");
+	if (IS_ERR(vdev->pll))
+		return dev_err_probe(dev, PTR_ERR(vdev->pll), "no DSI PLL\n");
+	vdev->dsi_clk = devm_clk_get_optional_enabled(dev, "dsi");
+	if (IS_ERR(vdev->dsi_clk))
+		return dev_err_probe(dev, PTR_ERR(vdev->dsi_clk), "no DSI clock\n");
+	vdev->dsi_rst = devm_reset_control_get_optional_exclusive(dev, "dsi");
+	if (IS_ERR(vdev->dsi_rst))
+		return dev_err_probe(dev, PTR_ERR(vdev->dsi_rst), "no DSI reset\n");
+	vdev->misc = syscon_regmap_lookup_by_phandle_optional(dev->of_node, "sony,pervasive-misc");
+	if (IS_ERR(vdev->misc))
+		return dev_err_probe(dev, PTR_ERR(vdev->misc), "no pervasive misc block\n");
+
+	if (!vdev->pll || !vdev->dsi_clk || !vdev->dsi_rst || !vdev->misc) {
+		dev_info(dev, "no link clocks: the head stays up across a system sleep\n");
+		return 0;
+	}
+
+	vdev->head = &vita_heads[vdev->panel];
+	return 0;
+}
+
 static int vita_drm_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
@@ -1049,6 +1475,10 @@ static int vita_drm_probe(struct platform_device *pdev)
 	if (ret)
 		return dev_err_probe(dev, ret, "no scanout memory region\n");
 	ret = devm_add_action_or_reset(dev, vita_drm_release_rmem, dev);
+	if (ret)
+		return ret;
+
+	ret = vita_drm_get_head(vdev);
 	if (ret)
 		return ret;
 
@@ -1168,6 +1598,35 @@ static void vita_drm_shutdown(struct platform_device *pdev)
 	drm_atomic_helper_shutdown(&vdev->drm);
 }
 
+static int vita_drm_suspend(struct device *dev)
+{
+	struct vita_drm_device *vdev = dev_get_drvdata(dev);
+	int ret;
+
+	ret = drm_mode_config_helper_suspend(&vdev->drm);
+	if (ret)
+		return ret;
+
+	if (vdev->head)
+		vita_head_down(vdev);
+	return 0;
+}
+
+static int vita_drm_resume(struct device *dev)
+{
+	struct vita_drm_device *vdev = dev_get_drvdata(dev);
+	int ret;
+
+	if (vdev->head) {
+		ret = vita_head_up(vdev);
+		if (ret)
+			drm_err(&vdev->drm, "the head did not come up: %d\n", ret);
+	}
+	return drm_mode_config_helper_resume(&vdev->drm);
+}
+
+static DEFINE_SIMPLE_DEV_PM_OPS(vita_drm_pm_ops, vita_drm_suspend, vita_drm_resume);
+
 static const struct of_device_id vita_drm_of_match[] = {
 	{ .compatible = "sony,cxd5315-iftu" },
 	{ /* sentinel */ }
@@ -1181,6 +1640,7 @@ static struct platform_driver vita_drm_platform_driver = {
 	.driver = {
 		.name = "vita-drm",
 		.of_match_table = vita_drm_of_match,
+		.pm = pm_sleep_ptr(&vita_drm_pm_ops),
 	},
 };
 drm_module_platform_driver(vita_drm_platform_driver);

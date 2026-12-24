@@ -6,6 +6,7 @@ config DRM_VITA
 	select DRM_MIPI_DSI
 	select DRM_PANEL
 	select DRM_GEM_DMA_HELPER
+	select MFD_SYSCON
 	help
 	  KMS driver for the display of the PlayStation Vita (1000 OLED, 2000
 	  LCD) and PlayStation TV (HDMI): a primary plane and a scaling
