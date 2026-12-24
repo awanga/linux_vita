@@ -84,6 +84,7 @@ struct btmrvl_adapter {
 	u8 cmd_complete;
 	bool is_suspended;
 	bool is_suspending;
+	bool ps_restore;	/* auto-sleep switched off for a suspend */
 };
 
 struct btmrvl_private {

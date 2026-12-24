@@ -1619,6 +1619,16 @@ static void btmrvl_sdio_remove(struct sdio_func *func)
 	}
 }
 
+/* Switch back on the auto-sleep that a suspend switched off */
+static void btmrvl_sdio_restore_ps(struct btmrvl_private *priv)
+{
+	if (!priv->adapter->ps_restore)
+		return;
+	priv->adapter->ps_restore = false;
+	priv->btmrvl_dev.psmode = 1;
+	btmrvl_enable_ps(priv);
+}
+
 static int btmrvl_sdio_suspend(struct device *dev)
 {
 	struct sdio_func *func = dev_to_sdio_func(dev);
@@ -1660,6 +1670,18 @@ static int btmrvl_sdio_suspend(struct device *dev)
 	BT_DBG("%s: SDIO suspend", hcidev->name);
 	hci_suspend_dev(hcidev);
 
+	/*
+	 * Without a wake-up pin, an SD8787 whose Bluetooth firmware is in
+	 * auto-sleep while both functions are in host sleep does not answer
+	 * over SDIO again.  Keep the firmware awake until resume.
+	 */
+	if (!(card->plt_wake_cfg && card->plt_wake_cfg->irq_bt >= 0) &&
+	    priv->adapter->psmode) {
+		priv->btmrvl_dev.psmode = 0;
+		btmrvl_enable_ps(priv);
+		priv->adapter->ps_restore = true;
+	}
+
 	if (priv->adapter->hs_state != HS_ACTIVATED) {
 		if (btmrvl_enable_hs(priv)) {
 			BT_ERR("HS not activated, suspend failed!");
@@ -1670,6 +1692,7 @@ static int btmrvl_sdio_suspend(struct device *dev)
 				disable_irq_wake(card->plt_wake_cfg->irq_bt);
 				disable_irq(card->plt_wake_cfg->irq_bt);
 			}
+			btmrvl_sdio_restore_ps(priv);
 
 			priv->adapter->is_suspending = false;
 			return -EBUSY;
@@ -1722,6 +1745,7 @@ static int btmrvl_sdio_resume(struct device *dev)
 	hcidev = priv->btmrvl_dev.hcidev;
 	BT_DBG("%s: HS DEACTIVATED in resume!", hcidev->name);
 	priv->adapter->is_suspended = false;
+	btmrvl_sdio_restore_ps(priv);
 	BT_DBG("%s: SDIO resume", hcidev->name);
 	hci_resume_dev(hcidev);
 
