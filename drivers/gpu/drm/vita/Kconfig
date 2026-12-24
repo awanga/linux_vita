@@ -3,6 +3,7 @@ config DRM_VITA
 	tristate "PlayStation Vita display"
 	depends on DRM && OF && (ARCH_VITA || COMPILE_TEST)
 	select DRM_KMS_HELPER
+	select DRM_MIPI_DSI
 	select DRM_GEM_DMA_HELPER
 	help
 	  KMS driver for the display of the PlayStation Vita (1000 OLED, 2000

@@ -28,6 +28,7 @@
 #include <drm/drm_blend.h>
 #include <drm/drm_connector.h>
 #include <drm/drm_crtc.h>
+#include <drm/drm_mipi_dsi.h>
 #include <drm/drm_drv.h>
 #include <drm/drm_encoder.h>
 #include <drm/drm_fb_dma_helper.h>
@@ -132,6 +133,7 @@ struct vita_drm_device {
 	struct drm_crtc crtc;
 	struct drm_encoder encoder;
 	struct drm_connector connector;
+	struct mipi_dsi_host dsi_host;
 
 	void __iomem *plane_regs;
 	void __iomem *creg_regs;
@@ -865,6 +867,40 @@ static void vita_drm_release_rmem(void *dev)
 	of_reserved_mem_device_release(dev);
 }
 
+/*
+ * A panel attaches to the DSI link as a device of this host.  The boot
+ * firmware has set the link up, and a panel's commands travel on a bus of its
+ * own (the OLED's on SPI), so the host carries no transfers.
+ */
+static int vita_dsi_host_attach(struct mipi_dsi_host *host,
+				struct mipi_dsi_device *dsi)
+{
+	return 0;
+}
+
+static int vita_dsi_host_detach(struct mipi_dsi_host *host,
+				struct mipi_dsi_device *dsi)
+{
+	return 0;
+}
+
+static ssize_t vita_dsi_host_transfer(struct mipi_dsi_host *host,
+				      const struct mipi_dsi_msg *msg)
+{
+	return -EOPNOTSUPP;
+}
+
+static const struct mipi_dsi_host_ops vita_dsi_host_ops = {
+	.attach = vita_dsi_host_attach,
+	.detach = vita_dsi_host_detach,
+	.transfer = vita_dsi_host_transfer,
+};
+
+static void vita_drm_unregister_dsi_host(void *host)
+{
+	mipi_dsi_host_unregister(host);
+}
+
 static int vita_drm_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
@@ -924,6 +960,16 @@ static int vita_drm_probe(struct platform_device *pdev)
 	if (ret)
 		return dev_err_probe(dev, ret, "no scanout memory region\n");
 	ret = devm_add_action_or_reset(dev, vita_drm_release_rmem, dev);
+	if (ret)
+		return ret;
+
+	vdev->dsi_host.dev = dev;
+	vdev->dsi_host.ops = &vita_dsi_host_ops;
+	ret = mipi_dsi_host_register(&vdev->dsi_host);
+	if (ret)
+		return ret;
+	ret = devm_add_action_or_reset(dev, vita_drm_unregister_dsi_host,
+				       &vdev->dsi_host);
 	if (ret)
 		return ret;
 
