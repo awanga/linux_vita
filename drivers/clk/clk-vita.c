@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
  * PlayStation Vita ScePervasiveBaseClk (0xE3103000): the SoC's clock
- * multipliers and dividers. Only the ARM clock is provided so far.
+ * multipliers and dividers: the ARM clock and the DSI links' PLLs.
  *
  * The ARM clock is the reference clock times the multiplier that BaseClk
  * +0x00 bits 3:0 select, less 1/16 per step of the divider at +0x04 (0 to 8;
@@ -24,6 +24,7 @@
  */
 
 #include <linux/clk-provider.h>
+#include <linux/delay.h>
 #include <linux/io.h>
 #include <linux/math64.h>
 #include <linux/of.h>
@@ -97,6 +98,186 @@ static const u16 vita_arm_route[13][13] = {
 	{ 0x0017, 0x0037, 0x004c, 0x005d, 0x006d, 0x007a, 0x008e,
 	  0x0009, 0x000a, 0x000c, 0x000d, 0x000e, 0x0000 },
 };
+
+/*
+ * The DSI links' PLLs, one block each: +0x00, +0x04 and +0x08 hold the PLL
+ * in power-down, reset and bypass while set, +0x30..+0x38 and +0x40..+0x48
+ * configure its two stages, and +0x20 selects an output mode (2 on DSI0,
+ * 0 on DSI1).  Only the configurations of the Vita's three heads are known,
+ * so the rate is one of theirs: the link's HS clock, the mode's pixel clock
+ * times its bits per pixel over its lanes, halved.
+ */
+#define DSI_PLL_POWERDOWN	0x00
+#define DSI_PLL_RESET		0x04
+#define DSI_PLL_BYPASS		0x08
+#define DSI_PLL_MODE		0x20
+#define DSI_PLL_UNK24		0x24
+#define DSI_PLL_STAGE1		0x30
+#define DSI_PLL_STAGE2		0x40
+
+struct vita_dsi_pll_cfg {
+	unsigned long rate;
+	u32 stage[2][3];
+};
+
+static const struct vita_dsi_pll_cfg vita_dsi0_cfgs[] = {
+	/* 960x544 OLED, 37.385 MHz on 2 lanes */
+	{ 224310000, { { 0x1a, 0xc01, 0x08100301 }, { 0x1001f, 0, 0x04180301 } } },
+	/* 960x544 LCD, 39.273 MHz on 2 lanes */
+	{ 235640000, { { 0x20147, 0xa00, 0x10000301 }, { 0x9004f, 0, 0x08100301 } } },
+};
+
+static const struct vita_dsi_pll_cfg vita_dsi1_cfgs[] = {
+	/* 1280x720 at 59.94 Hz, 74.176 MHz on 3 lanes */
+	{ 296703000, { { 0x31, 0xc00, 0x04180301 }, { 0x6004f, 0, 0x08100301 } } },
+};
+
+struct vita_dsi_pll {
+	struct clk_hw hw;
+	void __iomem *base;
+	const struct vita_dsi_pll_cfg *cfgs;
+	unsigned int ncfgs;
+	unsigned int cur;
+	u32 mode;
+};
+
+#define to_vita_dsi_pll(_hw) container_of(_hw, struct vita_dsi_pll, hw)
+
+/* Inferred: the boot firmware leaves a running link's PLL out of power-down. */
+static int vita_dsi_pll_is_enabled(struct clk_hw *hw)
+{
+	struct vita_dsi_pll *pll = to_vita_dsi_pll(hw);
+
+	return !(readl(pll->base + DSI_PLL_POWERDOWN) & 1);
+}
+
+/* A PLL already running, as the boot firmware leaves a head's, is left as it runs. */
+static int vita_dsi_pll_enable(struct clk_hw *hw)
+{
+	struct vita_dsi_pll *pll = to_vita_dsi_pll(hw);
+	const struct vita_dsi_pll_cfg *cfg = &pll->cfgs[pll->cur];
+	int i;
+
+	if (vita_dsi_pll_is_enabled(hw))
+		return 0;
+
+	writel(1, pll->base + DSI_PLL_BYPASS);
+	writel(1, pll->base + DSI_PLL_RESET);
+	writel(0x10, pll->base + DSI_PLL_UNK24);
+	writel(1, pll->base + DSI_PLL_POWERDOWN);
+	for (i = 0; i < 3; i++)
+		writel(cfg->stage[0][i], pll->base + DSI_PLL_STAGE1 + 4 * i);
+	writel(0, pll->base + DSI_PLL_POWERDOWN);
+	usleep_range(1000, 1100);
+	for (i = 0; i < 3; i++)
+		writel(cfg->stage[1][i], pll->base + DSI_PLL_STAGE2 + 4 * i);
+	writel(pll->mode, pll->base + DSI_PLL_MODE);
+	writel(0, pll->base + DSI_PLL_RESET);
+	usleep_range(1000, 1100);
+	writel(0, pll->base + DSI_PLL_BYPASS);
+	return 0;
+}
+
+static void vita_dsi_pll_disable(struct clk_hw *hw)
+{
+	struct vita_dsi_pll *pll = to_vita_dsi_pll(hw);
+
+	writel(1, pll->base + DSI_PLL_BYPASS);
+	writel(1, pll->base + DSI_PLL_RESET);
+	writel(1, pll->base + DSI_PLL_POWERDOWN);
+}
+
+static unsigned long vita_dsi_pll_recalc_rate(struct clk_hw *hw, unsigned long parent_rate)
+{
+	struct vita_dsi_pll *pll = to_vita_dsi_pll(hw);
+
+	return pll->cfgs[pll->cur].rate;
+}
+
+/* The configuration the second stage holds, or the first there is */
+static unsigned int vita_dsi_pll_running_cfg(const struct vita_dsi_pll *pll)
+{
+	unsigned int i, j;
+
+	for (i = 0; i < pll->ncfgs; i++) {
+		for (j = 0; j < 3; j++)
+			if (readl(pll->base + DSI_PLL_STAGE2 + 4 * j) != pll->cfgs[i].stage[1][j])
+				break;
+		if (j == 3)
+			return i;
+	}
+	return 0;
+}
+
+static unsigned int vita_dsi_pll_nearest(const struct vita_dsi_pll *pll, unsigned long rate)
+{
+	unsigned int i, best = 0;
+
+	for (i = 1; i < pll->ncfgs; i++)
+		if (abs_diff(pll->cfgs[i].rate, rate) < abs_diff(pll->cfgs[best].rate, rate))
+			best = i;
+	return best;
+}
+
+static int vita_dsi_pll_determine_rate(struct clk_hw *hw, struct clk_rate_request *req)
+{
+	struct vita_dsi_pll *pll = to_vita_dsi_pll(hw);
+
+	req->rate = pll->cfgs[vita_dsi_pll_nearest(pll, req->rate)].rate;
+	return 0;
+}
+
+/* Takes effect at the next enable: the PLL is not reprogrammed while running. */
+static int vita_dsi_pll_set_rate(struct clk_hw *hw, unsigned long rate,
+				 unsigned long parent_rate)
+{
+	struct vita_dsi_pll *pll = to_vita_dsi_pll(hw);
+
+	pll->cur = vita_dsi_pll_nearest(pll, rate);
+	return 0;
+}
+
+static const struct clk_ops vita_dsi_pll_ops = {
+	.enable = vita_dsi_pll_enable,
+	.disable = vita_dsi_pll_disable,
+	.is_enabled = vita_dsi_pll_is_enabled,
+	.recalc_rate = vita_dsi_pll_recalc_rate,
+	.determine_rate = vita_dsi_pll_determine_rate,
+	.set_rate = vita_dsi_pll_set_rate,
+};
+
+static struct clk_hw *vita_dsi_pll_register(struct device_node *np, void __iomem *base,
+					    const char *name, u32 offset, u32 mode,
+					    const struct vita_dsi_pll_cfg *cfgs,
+					    unsigned int ncfgs)
+{
+	struct clk_init_data init = {
+		.name = name,
+		.ops = &vita_dsi_pll_ops,
+		/* A running head's PLL stays up until its display driver takes it. */
+		.flags = CLK_IGNORE_UNUSED | CLK_SET_RATE_GATE,
+	};
+	struct vita_dsi_pll *pll;
+	int ret;
+
+	pll = kzalloc(sizeof(*pll), GFP_KERNEL);
+	if (!pll)
+		return ERR_PTR(-ENOMEM);
+
+	pll->base = base + offset;
+	pll->cfgs = cfgs;
+	pll->ncfgs = ncfgs;
+	pll->mode = mode;
+	pll->cur = vita_dsi_pll_running_cfg(pll);
+	pll->hw.init = &init;
+
+	ret = of_clk_hw_register(np, &pll->hw);
+	if (ret) {
+		kfree(pll);
+		return ERR_PTR(ret);
+	}
+	return &pll->hw;
+}
 
 struct vita_arm_clk {
 	struct clk_hw hw;
@@ -197,9 +378,10 @@ static void __init vita_baseclk_init(struct device_node *np)
 	};
 	struct clk_hw_onecell_data *data;
 	struct vita_arm_clk *arm;
+	struct clk_hw *hw;
 	int ret;
 
-	data = kzalloc(struct_size(data, hws, CXD5315_CLK_ARM + 1), GFP_KERNEL);
+	data = kzalloc(struct_size(data, hws, CXD5315_CLK_DSI1 + 1), GFP_KERNEL);
 	arm = kzalloc(sizeof(*arm), GFP_KERNEL);
 	if (!data || !arm)
 		goto err_free;
@@ -218,8 +400,20 @@ static void __init vita_baseclk_init(struct device_node *np)
 		goto err_unmap;
 	}
 
-	data->num = CXD5315_CLK_ARM + 1;
+	data->num = CXD5315_CLK_DSI1 + 1;
 	data->hws[CXD5315_CLK_ARM] = &arm->hw;
+
+	/* A head without its PLL keeps the one the boot firmware set up. */
+	hw = vita_dsi_pll_register(np, arm->base, "dsi0_pll", 0x180, 2, vita_dsi0_cfgs,
+				   ARRAY_SIZE(vita_dsi0_cfgs));
+	if (IS_ERR(hw))
+		pr_warn("%pOF: no DSI0 PLL: %ld\n", np, PTR_ERR(hw));
+	data->hws[CXD5315_CLK_DSI0] = hw;
+	hw = vita_dsi_pll_register(np, arm->base, "dsi1_pll", 0x100, 0, vita_dsi1_cfgs,
+				   ARRAY_SIZE(vita_dsi1_cfgs));
+	if (IS_ERR(hw))
+		pr_warn("%pOF: no DSI1 PLL: %ld\n", np, PTR_ERR(hw));
+	data->hws[CXD5315_CLK_DSI1] = hw;
 	ret = of_clk_add_hw_provider(np, of_clk_hw_onecell_get, data);
 	if (ret) {
 		pr_err("%pOF: cannot add the clock provider: %d\n", np, ret);
