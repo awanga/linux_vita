@@ -75,6 +75,25 @@ struct dmabuf_import
 #endif /* defined(PDUMP) */
 };
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,2,0)
+/*
+ * The GPU maps an import by the DMA addresses of its scatterlist alone, so
+ * it takes peer-to-peer ranges too: memory with no struct pages, such as a
+ * display controller's video memory, whose exporter hands it only to
+ * importers that say so.  The mapping is kept for the import's lifetime,
+ * which an exporter that moves its buffers would invalidate.
+ */
+static void dmabuf_move_notify(struct dma_buf_attachment *attach)
+{
+	WARN_ONCE(1, "pvrsrvkm: a dma-buf the GPU maps was moved\n");
+}
+
+static const struct dma_buf_attach_ops dmabuf_importer_ops = {
+	.allow_peer2peer = true,
+	.move_notify = dmabuf_move_notify,
+};
+#endif
+
 IMG_VOID DmaBufUnimportAndReleasePhysAddr(IMG_HANDLE hImport)
 {
 	struct dmabuf_import *import;
@@ -95,9 +114,15 @@ IMG_VOID DmaBufUnimportAndReleasePhysAddr(IMG_HANDLE hImport)
 
 	if (!IS_ERR_OR_NULL(import->sg_table))
 	{
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,2,0)
+		dma_buf_unmap_attachment_unlocked(import->attachment,
+						import->sg_table,
+						DMA_BIDIRECTIONAL);
+#else
 		dma_buf_unmap_attachment(import->attachment,
 						import->sg_table,
 						DMA_BIDIRECTIONAL);
+#endif
 	}
 
 	if (!IS_ERR_OR_NULL(import->attachment))
@@ -172,7 +197,12 @@ PVRSRV_ERROR DmaBufImportAndAcquirePhysAddr(const IMG_INT32 i32FD,
 		goto error;
 	}
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,2,0)
+	import->attachment = dma_buf_dynamic_attach(import->dma_buf, dev,
+						&dmabuf_importer_ops, NULL);
+#else
 	import->attachment = dma_buf_attach(import->dma_buf, dev);
+#endif
 	if (IS_ERR(import->attachment))
 	{
 		PVR_DPF((PVR_DBG_ERROR, "%s: dma_buf_attach failed: %ld", __func__, PTR_ERR(import->attachment)));
@@ -180,8 +210,13 @@ PVRSRV_ERROR DmaBufImportAndAcquirePhysAddr(const IMG_INT32 i32FD,
 		goto error;
 	}
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,2,0)
+	import->sg_table = dma_buf_map_attachment_unlocked(import->attachment,
+							DMA_BIDIRECTIONAL);
+#else
 	import->sg_table = dma_buf_map_attachment(import->attachment,
 							DMA_BIDIRECTIONAL);
+#endif
 	if (IS_ERR(import->sg_table))
 	{
 		PVR_DPF((PVR_DBG_ERROR, "%s: dma_buf_map_attachment failed: %ld", __func__, PTR_ERR(import->sg_table)));
