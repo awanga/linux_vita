@@ -144,21 +144,24 @@ struct vita_dsi_pll {
 #define to_vita_dsi_pll(_hw) container_of(_hw, struct vita_dsi_pll, hw)
 
 /* Inferred: the boot firmware leaves a running link's PLL out of power-down. */
-static int vita_dsi_pll_is_enabled(struct clk_hw *hw)
+static int vita_dsi_pll_is_prepared(struct clk_hw *hw)
 {
 	struct vita_dsi_pll *pll = to_vita_dsi_pll(hw);
 
 	return !(readl(pll->base + DSI_PLL_POWERDOWN) & 1);
 }
 
-/* A PLL already running, as the boot firmware leaves a head's, is left as it runs. */
-static int vita_dsi_pll_enable(struct clk_hw *hw)
+/*
+ * A PLL already running, as the boot firmware leaves a head's, is left as it
+ * runs.  Powering one up waits for it to settle, so it is done in prepare.
+ */
+static int vita_dsi_pll_prepare(struct clk_hw *hw)
 {
 	struct vita_dsi_pll *pll = to_vita_dsi_pll(hw);
 	const struct vita_dsi_pll_cfg *cfg = &pll->cfgs[pll->cur];
 	int i;
 
-	if (vita_dsi_pll_is_enabled(hw))
+	if (vita_dsi_pll_is_prepared(hw))
 		return 0;
 
 	writel(1, pll->base + DSI_PLL_BYPASS);
@@ -178,7 +181,7 @@ static int vita_dsi_pll_enable(struct clk_hw *hw)
 	return 0;
 }
 
-static void vita_dsi_pll_disable(struct clk_hw *hw)
+static void vita_dsi_pll_unprepare(struct clk_hw *hw)
 {
 	struct vita_dsi_pll *pll = to_vita_dsi_pll(hw);
 
@@ -238,9 +241,9 @@ static int vita_dsi_pll_set_rate(struct clk_hw *hw, unsigned long rate,
 }
 
 static const struct clk_ops vita_dsi_pll_ops = {
-	.enable = vita_dsi_pll_enable,
-	.disable = vita_dsi_pll_disable,
-	.is_enabled = vita_dsi_pll_is_enabled,
+	.prepare = vita_dsi_pll_prepare,
+	.unprepare = vita_dsi_pll_unprepare,
+	.is_prepared = vita_dsi_pll_is_prepared,
 	.recalc_rate = vita_dsi_pll_recalc_rate,
 	.determine_rate = vita_dsi_pll_determine_rate,
 	.set_rate = vita_dsi_pll_set_rate,
