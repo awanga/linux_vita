@@ -27,7 +27,6 @@ CONFIG_CPUFREQ_DT=y
 CONFIG_VFP=y
 CONFIG_NEON=y
 CONFIG_KERNEL_MODE_NEON=y
-# CONFIG_SECCOMP is not set
 CONFIG_PARTITION_ADVANCED=y
 CONFIG_SCE_PARTITION=y
 # CONFIG_IOSCHED_BFQ is not set
@@ -88,7 +87,6 @@ CONFIG_BATTERY_VITA_SYSCON=y
 CONFIG_REGULATOR=y
 CONFIG_REGULATOR_VITA_SYSCON=y
 CONFIG_FB=y
-CONFIG_FB_SIMPLE=y
 CONFIG_FRAMEBUFFER_CONSOLE=y
 CONFIG_FRAMEBUFFER_CONSOLE_DETECT_PRIMARY=y
 CONFIG_HIDRAW=y
@@ -153,3 +151,38 @@ CONFIG_UNWINDER_FRAME_POINTER=y
 CONFIG_DEBUG_LL=y
 CONFIG_DEBUG_UNCOMPRESS=y
 CONFIG_EARLY_PRINTK=y
+
+# The GPU driver, the display, and what the board's userspace needs.
+# The driver wants a preemptible kernel (it uses workqueues) and DRM.
+# CONFIG_PREEMPT_VOLUNTARY is not set
+CONFIG_PREEMPT=y
+CONFIG_DRM=y
+CONFIG_SGX=y
+CONFIG_PVRSGX_1_17_4948957=y
+CONFIG_SGX_DRM=y
+CONFIG_SGX_VITA=y
+# openssh's sandbox needs seccomp
+CONFIG_SECCOMP=y
+CONFIG_SECCOMP_FILTER=y
+
+# The Wi-Fi radio misses a third of the beacons on the test bed; with power
+# save on, that shows as multi-second latency.  Mains-powered, so off.
+# CONFIG_CFG80211_DEFAULT_PS is not set
+# The panel as a KMS device for Weston (hardware/vita/weston): the display
+# driver flips the IFTU planes on vblank.  simpledrm shows the firmware
+# framebuffer (which simplefb would otherwise claim) until the display driver
+# takes it over; the display driver's fbdev emulation keeps /dev/fb0 for the
+# console.
+CONFIG_DRM_VITA=y
+CONFIG_DRM_SIMPLEDRM=y
+# CONFIG_FB_SIMPLE is not set
+# The buttons are re-emitted as pointer and keys through uinput.
+CONFIG_INPUT_MISC=y
+CONFIG_INPUT_UINPUT=y
+# The system dma-buf heap: buffers a GPU client shares with the compositor
+# when the display device (simpledrm) allocates none, and the probes.
+CONFIG_DMABUF_HEAPS=y
+CONFIG_DMABUF_HEAPS_SYSTEM=y
+# CPU frequency: performance (the default, 442 MHz) or schedutil, which
+# follows the load down to 41 MHz.
+CONFIG_CPU_FREQ_GOV_SCHEDUTIL=y
