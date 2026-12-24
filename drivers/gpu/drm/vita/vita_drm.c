@@ -38,6 +38,8 @@
 #include <drm/drm_gem_dma_helper.h>
 #include <drm/drm_gem_framebuffer_helper.h>
 #include <drm/drm_modes.h>
+#include <drm/drm_of.h>
+#include <drm/drm_panel.h>
 #include <drm/drm_module.h>
 #include <drm/drm_plane.h>
 #include <drm/drm_prime.h>
@@ -142,6 +144,17 @@ struct vita_drm_device {
 	/* Serialises the bank switch against the vblank enable bits. */
 	spinlock_t hw_lock;
 	enum vita_panel_kind panel;
+
+	/*
+	 * The panel on the DSI link, once it has attached to the host, and
+	 * whether the CRTC shows anything: the panel is on exactly while
+	 * both hold.  The lock orders the panel's attach against the CRTC's
+	 * enable and disable, which a nonblocking commit runs without the
+	 * modeset locks.
+	 */
+	struct mutex panel_lock;
+	struct drm_panel *drm_panel;
+	bool crtc_on;
 	u32 width;
 	u32 height;
 	u32 dst_x;
@@ -610,16 +623,41 @@ vita_crtc_mode_valid(struct drm_crtc *crtc, const struct drm_display_mode *mode)
 	return MODE_OK;
 }
 
+static void vita_panel_on(struct vita_drm_device *vdev)
+{
+	if (drm_panel_prepare(vdev->drm_panel) == 0)
+		drm_panel_enable(vdev->drm_panel);
+}
+
+static void vita_panel_off(struct vita_drm_device *vdev)
+{
+	drm_panel_disable(vdev->drm_panel);
+	drm_panel_unprepare(vdev->drm_panel);
+}
+
 static void vita_crtc_atomic_enable(struct drm_crtc *crtc,
 				    struct drm_atomic_state *state)
 {
+	struct vita_drm_device *vdev = crtc_to_vita(crtc);
+
 	drm_crtc_vblank_on(crtc);
+	mutex_lock(&vdev->panel_lock);
+	vdev->crtc_on = true;
+	if (vdev->drm_panel)
+		vita_panel_on(vdev);
+	mutex_unlock(&vdev->panel_lock);
 }
 
 static void vita_crtc_atomic_disable(struct drm_crtc *crtc,
 				     struct drm_atomic_state *state)
 {
 	struct vita_drm_device *vdev = crtc_to_vita(crtc);
+
+	mutex_lock(&vdev->panel_lock);
+	if (vdev->drm_panel)
+		vita_panel_off(vdev);
+	vdev->crtc_on = false;
+	mutex_unlock(&vdev->panel_lock);
 
 	drm_crtc_vblank_off(crtc);
 	vita_iftu_disable_plane(vdev, 1U);
@@ -896,16 +934,39 @@ static void vita_drm_release_rmem(void *dev)
  * A panel attaches to the DSI link as a device of this host.  The boot
  * firmware has set the link up, and a panel's commands travel on a bus of its
  * own (the OLED's on SPI), so the host carries no transfers.
+ *
+ * The panel is the one the host's port leads to.  It attaches once its own
+ * driver has probed, possibly after the CRTC was enabled; it is then on
+ * already (the boot firmware left it so), and preparing and enabling it
+ * brings the panel driver's state to that.
  */
 static int vita_dsi_host_attach(struct mipi_dsi_host *host,
 				struct mipi_dsi_device *dsi)
 {
+	struct vita_drm_device *vdev = container_of(host, struct vita_drm_device, dsi_host);
+	struct drm_panel *panel;
+	int ret;
+
+	ret = drm_of_find_panel_or_bridge(vdev->drm.dev->of_node, 0, 0, &panel, NULL);
+	if (ret)
+		return ret;
+
+	mutex_lock(&vdev->panel_lock);
+	vdev->drm_panel = panel;
+	if (vdev->crtc_on)
+		vita_panel_on(vdev);
+	mutex_unlock(&vdev->panel_lock);
 	return 0;
 }
 
 static int vita_dsi_host_detach(struct mipi_dsi_host *host,
 				struct mipi_dsi_device *dsi)
 {
+	struct vita_drm_device *vdev = container_of(host, struct vita_drm_device, dsi_host);
+
+	mutex_lock(&vdev->panel_lock);
+	vdev->drm_panel = NULL;
+	mutex_unlock(&vdev->panel_lock);
 	return 0;
 }
 
@@ -948,6 +1009,9 @@ static int vita_drm_probe(struct platform_device *pdev)
 
 	drm = &vdev->drm;
 	spin_lock_init(&vdev->hw_lock);
+	ret = devm_mutex_init(dev, &vdev->panel_lock);
+	if (ret)
+		return ret;
 	platform_set_drvdata(pdev, vdev);
 
 	vdev->plane_regs = devm_platform_ioremap_resource_byname(pdev, "plane");
