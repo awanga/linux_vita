@@ -84,7 +84,9 @@ properties:
   port:
     $ref: /schemas/graph.yaml#/properties/port
     description:
-      The DSI output, to the panel whose commands travel on a bus of its own.
+      The DSI output, to the panel whose commands travel on a bus of its
+      own, or on an HDMI pipe to the bridge that makes HDMI of it (the
+      DevKit's ADV7533).  An HDMI pipe without a port is the PS TV's.
 
 required:
   - compatible
