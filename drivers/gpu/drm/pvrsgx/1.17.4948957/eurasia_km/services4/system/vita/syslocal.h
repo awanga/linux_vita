@@ -122,6 +122,9 @@ typedef struct _SYS_SPECIFIC_DATA_TAG_
 	atomic_t	sSGXClocksEnabled;
 	struct mutex	sPowerLock;
 	IMG_BOOL	bPMRuntimeGetSync;
+	struct clk	*psGPUClk;
+	unsigned long	ulGPURate;	/* the fastest operating point's */
+	IMG_BOOL	bGPURateSet;
 #endif	/* defined(__linux__) */
 } SYS_SPECIFIC_DATA;
 

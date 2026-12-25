@@ -43,12 +43,6 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 #define VS_PRODUCT_NAME	"vita"
 
 /*
- * The GPU's clock under the console's OS is 111 MHz (0xE3103010 reads
- * 0x00030003); it is not changed from here.
- */
-#define SYS_SGX_CLOCK_SPEED		 111000000
-
-/*
  * The firmware samples for a lockup every (PDS timer / this) ticks and
  * resets the GPU after about eight samples without progress.  At 100 Hz a
  * tile shaded for longer than about 80 ms was reset as hung (and the frame

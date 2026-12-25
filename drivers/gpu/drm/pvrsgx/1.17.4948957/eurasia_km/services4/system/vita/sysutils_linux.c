@@ -55,12 +55,14 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 #include <linux/moduleparam.h>
 #include <linux/platform_device.h>
+#include <linux/pm_opp.h>
+#include <linux/soc/sony/vita-vid.h>
 #include <linux/types.h>
 
 /*
- * The GPU is switched through a secure monitor call (see sysconfig.h): the
- * console has no clock or regulator the kernel can control for it.  r2 and r3
- * come back overwritten by the monitor, which is why they are outputs.
+ * The GPU's power is switched through a secure monitor call (see sysconfig.h),
+ * which also releases its reset and opens its clock gate.  r2 and r3 come back
+ * overwritten by the monitor, which is why they are outputs.
  */
 static int VitaSmcGpuPower(unsigned int state)
 {
@@ -159,7 +161,7 @@ IMG_VOID SysGetSGXTimingInformation(SGX_TIMING_INFORMATION *psTimingInfo)
 #if !defined(NO_HARDWARE)
 	PVR_ASSERT(atomic_read(&gpsSysSpecificData->sSGXClocksEnabled) != 0);
 #endif
-	psTimingInfo->ui32CoreClockSpeed = SYS_SGX_CLOCK_SPEED;
+	psTimingInfo->ui32CoreClockSpeed = gpsSysSpecificData->ulGPURate;
 	psTimingInfo->ui32HWRecoveryFreq = SYS_SGX_HWRECOVERY_TIMEOUT_FREQ;
 	psTimingInfo->ui32uKernelFreq = SYS_SGX_PDS_TIMER_FREQ;
 #if defined(SUPPORT_ACTIVE_POWER_MANAGEMENT)
@@ -168,6 +170,34 @@ IMG_VOID SysGetSGXTimingInformation(SGX_TIMING_INFORMATION *psTimingInfo)
 	psTimingInfo->bEnableActivePM = IMG_FALSE;
 #endif /* SUPPORT_ACTIVE_POWER_MANAGEMENT */
 	psTimingInfo->ui32ActivePowManLatencyms = SYS_SGX_ACTIVE_POWER_LATENCY_MS;
+}
+
+/*
+ * The GPU runs at its fastest operating point.  The clock is switched with
+ * the GPU powered and idle, as the Vita OS switches it: the first power-on
+ * raises VDDG and then the clock through the OPP core; a later one finds the
+ * rail already there and puts the clock back if the power cycle lost it.
+ */
+static int VitaSetGPURate(SYS_SPECIFIC_DATA *psSysSpecData)
+{
+	struct device *dev = &gpsPVRLDMDev->dev;
+	unsigned long rate = psSysSpecData->ulGPURate;
+	struct clk *clk = psSysSpecData->psGPUClk;
+	int err = 0;
+
+	if (!psSysSpecData->bGPURateSet) {
+		err = dev_pm_opp_set_rate(dev, rate);
+		if (!err) {
+			psSysSpecData->bGPURateSet = IMG_TRUE;
+			dev_info(dev, "GPU clock %lu kHz\n", clk_get_rate(clk) / 1000);
+		}
+	} else if (clk_get_rate(clk) != rate) {
+		dev_info(dev, "GPU clock lost across a power cycle; set again\n");
+		err = clk_set_rate(clk, rate);
+	}
+	if (err)
+		dev_err(dev, "cannot set the GPU clock to %lu kHz: %d\n", rate / 1000, err);
+	return err;
 }
 
 /*!
@@ -201,6 +231,12 @@ PVRSRV_ERROR EnableSGXClocks(SYS_DATA *psSysData, IMG_BOOL bNoDev)
 		return PVRSRV_ERROR_UNABLE_TO_ENABLE_CLOCK;
 	}
 	vita_power_ons++;
+
+	if (VitaSetGPURate(psSysSpecData)) {
+		VitaSmcGpuPower(0);
+		vita_power_offs++;
+		return PVRSRV_ERROR_UNABLE_TO_ENABLE_CLOCK;
+	}
 
 	SysEnableSGXInterrupts(psSysData);
 	atomic_set(&psSysSpecData->sSGXClocksEnabled, 1);
@@ -269,10 +305,37 @@ PVRSRV_ERROR SysPMRuntimeUnregister(void)
 	return PVRSRV_OK;
 }
 
+/*
+ * The operating points with the chip's voltages, and the fastest of them, which
+ * the first power-on sets (VitaSetGPURate).  Load scaling is not done.
+ */
 PVRSRV_ERROR SysDvfsInitialize(SYS_SPECIFIC_DATA *psSysSpecificData)
 {
-	PVR_UNREFERENCED_PARAMETER(psSysSpecificData);
+	static const char * const supplies[] = { "sgx", NULL };
+	struct device *dev = &gpsPVRLDMDev->dev;
+	unsigned long rate = ULONG_MAX;
+	struct dev_pm_opp *opp;
+	int err;
 
+	psSysSpecificData->psGPUClk = devm_clk_get(dev, "core");
+	err = PTR_ERR_OR_ZERO(psSysSpecificData->psGPUClk);
+	if (!err)
+		err = devm_pm_opp_set_regulators(dev, supplies);
+	if (!err)
+		err = devm_pm_opp_of_add_table(dev);
+	if (!err)
+		err = vita_vid_opp_set_voltages(dev);
+	if (!err) {
+		opp = dev_pm_opp_find_freq_floor(dev, &rate);
+		err = PTR_ERR_OR_ZERO(opp);
+	}
+	if (err) {
+		dev_err_probe(dev, err, "no GPU clock or operating points\n");
+		return PVRSRV_ERROR_INIT_FAILURE;
+	}
+	dev_pm_opp_put(opp);
+
+	psSysSpecificData->ulGPURate = rate;
 	return PVRSRV_OK;
 }
 

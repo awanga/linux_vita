@@ -33,6 +33,7 @@ config SGX_DRM
 config SGX_VITA
 	tristate "PowerVR SGX543MP4+ inside the PlayStation Vita"
 	depends on SGX && (ARCH_VITA || COMPILE_TEST)
+	depends on COMMON_CLK && NVMEM_VITA_VID && REGULATOR
 	help
 	  Support for the SGX543MP4+ of the Sony PlayStation Vita SoC.  The GPU
 	  is switched through a secure monitor call; see the system layer in
