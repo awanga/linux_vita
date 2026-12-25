@@ -554,18 +554,19 @@
 
 					/*
 					 * VDDG, the GPU and its crossbar. The
-					 * loader leaves it as the Vita OS set
-					 * it for the GPU at 111 MHz and the
-					 * crossbar at 166, the crossbar's
-					 * voltage (inferred: no command reads
-					 * a rail back).
+					 * Vita OS leaves it at the GPU's
+					 * 222 MHz voltage whatever the clock:
+					 * no command reads a rail back, but
+					 * the battery current under load is
+					 * the same as with that voltage set,
+					 * and 25 mA above 80 mV less.
 					 */
 					vddg: vddg {
 						regulator-name = "vddg";
 						regulator-min-microvolt = <800000>;
 						regulator-max-microvolt = <1200000>;
 						regulator-always-on;
-						nvmem-cells = <&vid_gpu_166>;
+						nvmem-cells = <&vid_gpu_222>;
 						nvmem-cell-names = "boot-vid";
 					};
 
