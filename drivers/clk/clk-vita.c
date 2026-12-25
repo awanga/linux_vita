@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
  * PlayStation Vita ScePervasiveBaseClk (0xE3103000): the SoC's clock
- * multipliers and dividers: the ARM clock and the DSI links' PLLs.
+ * multipliers and dividers: the ARM clock, the DSI links' PLLs and the GPU
+ * clock.
  *
  * The ARM clock is the reference clock times the multiplier that BaseClk
  * +0x00 bits 3:0 select, less 1/16 per step of the divider at +0x04 (0 to 8;
@@ -38,6 +39,7 @@
 #define BASECLK_ARM_DIV		0x04
 #define ARM_SEL_MASK		0xf
 #define ARM_DIV_MAX		8
+#define BASECLK_GPU		0x10	/* core selector in 31:16, MP fabric in 15:0 */
 
 /* Reference multiplier of each selector, doubled */
 static const u8 vita_arm_mul2[16] = {
@@ -282,6 +284,124 @@ static struct clk_hw *vita_dsi_pll_register(struct device_node *np, void __iomem
 	return &pll->hw;
 }
 
+/*
+ * The GPU core clock: selectors 0, 1, 2, 3, 5 and 7 are 42, 55, 83, 111, 166.5
+ * and 222 MHz; 4 and 6 are not known and give 0. The MP fabric's selector,
+ * in the low half, is kept with the core's, as the boot firmware leaves them.
+ *
+ * The clock is switched with interrupts off and the GPU's bus masters held
+ * idle: secure monitor call 0x11B(0xF00, 0) holds them and returns once they
+ * are, and (0xF00, 1) releases them, at least 3 us after the hold.
+ */
+static const u32 vita_gpu_rates[8] = {
+	42000000, 55000000, 83000000, 111000000, 0, 166500000, 0, 222000000,
+};
+
+#define SMC_GPU_HOLD		0x11b
+#define GPU_HOLD_MASTERS	0xf00
+
+struct vita_gpu_clk {
+	struct clk_hw hw;
+	void __iomem *base;
+};
+
+#define to_vita_gpu_clk(_hw) container_of(_hw, struct vita_gpu_clk, hw)
+
+static unsigned long vita_gpu_recalc_rate(struct clk_hw *hw, unsigned long parent_rate)
+{
+	u32 sel = readl(to_vita_gpu_clk(hw)->base + BASECLK_GPU) >> 16;
+
+	return sel < ARRAY_SIZE(vita_gpu_rates) ? vita_gpu_rates[sel] : 0;
+}
+
+static u32 vita_smc(u32 service, u32 arg0, u32 arg1)
+{
+	register u32 r0 asm("r0") = arg0;
+	register u32 r1 asm("r1") = arg1;
+	register u32 r12 asm("r12") = service;
+
+	asm volatile(".arch_extension sec\n\tsmc #0"
+		     : "+r"(r0), "+r"(r1) : "r"(r12) : "r2", "r3", "memory");
+	return r0;
+}
+
+/* The lowest rate at or above the request, the highest if none is */
+static int vita_gpu_determine_rate(struct clk_hw *hw, struct clk_rate_request *req)
+{
+	unsigned long best = 0;
+	unsigned int sel;
+
+	for (sel = 0; sel < ARRAY_SIZE(vita_gpu_rates); sel++) {
+		if (!vita_gpu_rates[sel])
+			continue;
+		best = vita_gpu_rates[sel];
+		if (best >= req->rate)
+			break;
+	}
+	req->rate = best;
+	return 0;
+}
+
+static int vita_gpu_set_rate(struct clk_hw *hw, unsigned long rate, unsigned long parent_rate)
+{
+	struct vita_gpu_clk *gpu = to_vita_gpu_clk(hw);
+	unsigned long flags;
+	unsigned int sel;
+	u32 ret;
+
+	for (sel = 0; sel < ARRAY_SIZE(vita_gpu_rates); sel++)
+		if (vita_gpu_rates[sel] && vita_gpu_rates[sel] == rate)
+			break;
+	if (sel == ARRAY_SIZE(vita_gpu_rates))
+		return -EINVAL;
+
+	local_irq_save(flags);
+	ret = vita_smc(SMC_GPU_HOLD, GPU_HOLD_MASTERS, 0);
+	if (!ret) {
+		udelay(3);
+		writel(sel << 16 | sel, gpu->base + BASECLK_GPU);
+		/* The write lands before the masters are released */
+		readl(gpu->base + BASECLK_GPU);
+		ret = vita_smc(SMC_GPU_HOLD, GPU_HOLD_MASTERS, 1);
+	}
+	local_irq_restore(flags);
+
+	if (ret) {
+		pr_err("GPU clock: secure monitor call 0x%x returned 0x%x\n", SMC_GPU_HOLD, ret);
+		return -EIO;
+	}
+	return 0;
+}
+
+static const struct clk_ops vita_gpu_clk_ops = {
+	.recalc_rate = vita_gpu_recalc_rate,
+	.determine_rate = vita_gpu_determine_rate,
+	.set_rate = vita_gpu_set_rate,
+};
+
+static struct clk_hw *vita_gpu_clk_register(struct device_node *np, void __iomem *base)
+{
+	struct clk_init_data init = {
+		.name = "gpuclk",
+		.ops = &vita_gpu_clk_ops,
+		.flags = CLK_GET_RATE_NOCACHE,
+	};
+	struct vita_gpu_clk *gpu;
+	int ret;
+
+	gpu = kzalloc(sizeof(*gpu), GFP_KERNEL);
+	if (!gpu)
+		return ERR_PTR(-ENOMEM);
+	gpu->base = base;
+	gpu->hw.init = &init;
+	ret = of_clk_hw_register(np, &gpu->hw);
+	if (ret) {
+		kfree(gpu);
+		return ERR_PTR(ret);
+	}
+	return &gpu->hw;
+}
+
 struct vita_arm_clk {
 	struct clk_hw hw;
 	void __iomem *base;
@@ -384,7 +504,7 @@ static void __init vita_baseclk_init(struct device_node *np)
 	struct clk_hw *hw;
 	int ret;
 
-	data = kzalloc(struct_size(data, hws, CXD5315_CLK_DSI1 + 1), GFP_KERNEL);
+	data = kzalloc(struct_size(data, hws, CXD5315_CLK_GPU + 1), GFP_KERNEL);
 	arm = kzalloc(sizeof(*arm), GFP_KERNEL);
 	if (!data || !arm)
 		goto err_free;
@@ -403,7 +523,7 @@ static void __init vita_baseclk_init(struct device_node *np)
 		goto err_unmap;
 	}
 
-	data->num = CXD5315_CLK_DSI1 + 1;
+	data->num = CXD5315_CLK_GPU + 1;
 	data->hws[CXD5315_CLK_ARM] = &arm->hw;
 
 	/* A head without its PLL keeps the one the boot firmware set up. */
@@ -417,6 +537,10 @@ static void __init vita_baseclk_init(struct device_node *np)
 	if (IS_ERR(hw))
 		pr_warn("%pOF: no DSI1 PLL: %ld\n", np, PTR_ERR(hw));
 	data->hws[CXD5315_CLK_DSI1] = hw;
+	hw = vita_gpu_clk_register(np, arm->base);
+	if (IS_ERR(hw))
+		pr_warn("%pOF: no GPU clock: %ld\n", np, PTR_ERR(hw));
+	data->hws[CXD5315_CLK_GPU] = hw;
 	ret = of_clk_add_hw_provider(np, of_clk_hw_onecell_get, data);
 	if (ret) {
 		pr_err("%pOF: cannot add the clock provider: %d\n", np, ret);
