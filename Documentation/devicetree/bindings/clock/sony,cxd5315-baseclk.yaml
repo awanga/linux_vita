@@ -14,6 +14,8 @@ description: |
   The ARM clock, which also clocks the L2 cache and, divided by two, the
   Cortex-A9 private timers, is the reference clock times a selectable
   multiplier. The two DSI links each have a PLL that makes their HS clock.
+  The GPU's core clock, and its multiprocessor fabric with it, runs at one
+  of six fixed rates from 42 to 222 MHz.
   The clock IDs are in include/dt-bindings/clock/sony,cxd5315-baseclk.h.
 
 properties:
