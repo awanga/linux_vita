@@ -266,7 +266,7 @@ config ARM_TI_CPUFREQ
 config ARM_VITA_CPUFREQ
 	tristate "PlayStation Vita CPUFreq support"
 	depends on ARCH_VITA || COMPILE_TEST
-	depends on NVMEM && REGULATOR && OF
+	depends on NVMEM_VITA_VID && REGULATOR && OF
 	select PM_OPP
 	default ARCH_VITA
 	help

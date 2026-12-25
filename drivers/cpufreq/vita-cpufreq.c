@@ -7,9 +7,10 @@
  * Syscon sets (drivers/regulator/vita-syscon-regulator.c). The voltage a clock
  * level needs differs from chip to chip: each OPP in the device tree names the
  * ScePervasiveVid cell ("vid") ScePower takes for that level, and this driver
- * sets the OPP's voltage to 1.38 V less vid in 10 mV steps, the voltage
- * ScePower asks the Syscon for, before any OPP is used. The OPP core then
- * raises the voltage before the clock and lowers it after, as ScePower does.
+ * sets the OPP's voltage to 1.38 V less vid in 10 mV steps (vita-vid), the
+ * voltage ScePower asks the Syscon for, before any OPP is used. The OPP core
+ * then raises the voltage before the clock and lowers it after, as ScePower
+ * does.
  *
  * cpufreq-dt cannot do this: it attaches the regulator itself, which the OPP
  * core allows only before the table is parsed, and the voltages can only be
@@ -23,14 +24,11 @@
 #include <linux/cpufreq.h>
 #include <linux/cpumask.h>
 #include <linux/module.h>
-#include <linux/nvmem-consumer.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
 #include <linux/pm_opp.h>
 #include <linux/slab.h>
-
-#define VITA_VID_REF_UV		1380000
-#define VITA_VID_STEP_UV	10000
+#include <linux/soc/sony/vita-vid.h>
 
 static struct {
 	struct device *cpu_dev;
@@ -79,68 +77,6 @@ static struct cpufreq_driver vita_cpufreq_driver = {
 	.attr = cpufreq_generic_attr,
 };
 
-static int vita_cpufreq_read_vid(struct device_node *np, u32 *vid)
-{
-	struct nvmem_cell *cell;
-	size_t len;
-	void *buf;
-
-	cell = of_nvmem_cell_get(np, "vid");
-	if (IS_ERR(cell))
-		return PTR_ERR(cell);
-
-	buf = nvmem_cell_read(cell, &len);
-	nvmem_cell_put(cell);
-	if (IS_ERR(buf))
-		return PTR_ERR(buf);
-
-	if (len == sizeof(*vid))
-		memcpy(vid, buf, sizeof(*vid));
-	kfree(buf);
-
-	return len == sizeof(*vid) ? 0 : -EINVAL;
-}
-
-static int vita_cpufreq_set_voltages(struct device *cpu_dev)
-{
-	unsigned long freq;
-	int ret;
-
-	for (freq = 0; ; freq++) {
-		struct dev_pm_opp *opp = dev_pm_opp_find_freq_ceil(cpu_dev, &freq);
-		struct device_node *np;
-		unsigned long uv;
-		u32 vid;
-
-		if (IS_ERR(opp))
-			return 0;
-
-		np = dev_pm_opp_get_of_node(opp);
-		dev_pm_opp_put(opp);
-		ret = vita_cpufreq_read_vid(np, &vid);
-		of_node_put(np);
-		if (ret)
-			return dev_err_probe(cpu_dev, ret,
-					     "%lu kHz: no voltage ID\n", freq / 1000);
-
-		/* An ID the chip does not have reads 0 */
-		if (!vid || vid >= VITA_VID_REF_UV / VITA_VID_STEP_UV) {
-			dev_warn(cpu_dev, "%lu kHz: voltage ID 0x%x, OPP disabled\n",
-				 freq / 1000, vid);
-			dev_pm_opp_disable(cpu_dev, freq);
-			continue;
-		}
-
-		uv = VITA_VID_REF_UV - vid * VITA_VID_STEP_UV;
-		ret = dev_pm_opp_adjust_voltage(cpu_dev, freq, uv, uv, uv);
-		if (ret)
-			return ret;
-
-		dev_info(cpu_dev, "%lu kHz at %lu mV (voltage ID 0x%x)\n",
-			 freq / 1000, uv / 1000, vid);
-	}
-}
-
 static int vita_cpufreq_probe(struct platform_device *pdev)
 {
 	static const char * const supplies[] = { "cpu", NULL };
@@ -173,7 +109,7 @@ static int vita_cpufreq_probe(struct platform_device *pdev)
 		goto put_regulators;
 	}
 
-	ret = vita_cpufreq_set_voltages(cpu_dev);
+	ret = vita_vid_opp_set_voltages(cpu_dev);
 	if (ret)
 		goto remove_table;
 
