@@ -188,6 +188,58 @@
 	};
 
 	/*
+	 * The GPU core clock's six rates. VDDG feeds the GPU and its crossbar,
+	 * which runs at 166 MHz at every level, so a level's voltage is the
+	 * higher of the GPU's ID for it and the crossbar's; the GPU driver
+	 * sets it from them, so opp-microvolt is a placeholder.
+	 */
+	gpu_opp_table: opp-table-gpu {
+		compatible = "operating-points-v2";
+
+		opp-42000000 {
+			opp-hz = /bits/ 64 <42000000>;
+			opp-microvolt = <970000>;
+			nvmem-cells = <&vid_gpu_111>, <&vid_gpu_166>;
+			nvmem-cell-names = "vid", "vid-xbar";
+		};
+
+		opp-55000000 {
+			opp-hz = /bits/ 64 <55000000>;
+			opp-microvolt = <970000>;
+			nvmem-cells = <&vid_gpu_111>, <&vid_gpu_166>;
+			nvmem-cell-names = "vid", "vid-xbar";
+		};
+
+		opp-83000000 {
+			opp-hz = /bits/ 64 <83000000>;
+			opp-microvolt = <970000>;
+			nvmem-cells = <&vid_gpu_111>, <&vid_gpu_166>;
+			nvmem-cell-names = "vid", "vid-xbar";
+		};
+
+		opp-111000000 {
+			opp-hz = /bits/ 64 <111000000>;
+			opp-microvolt = <970000>;
+			nvmem-cells = <&vid_gpu_111>, <&vid_gpu_166>;
+			nvmem-cell-names = "vid", "vid-xbar";
+		};
+
+		opp-166500000 {
+			opp-hz = /bits/ 64 <166500000>;
+			opp-microvolt = <970000>;
+			nvmem-cells = <&vid_gpu_166>;
+			nvmem-cell-names = "vid";
+		};
+
+		opp-222000000 {
+			opp-hz = /bits/ 64 <222000000>;
+			opp-microvolt = <1050000>;
+			nvmem-cells = <&vid_gpu_222>, <&vid_gpu_166>;
+			nvmem-cell-names = "vid", "vid-xbar";
+		};
+	};
+
+	/*
 	 * PERIPHCLK of the MPCore private block, which clocks the global and
 	 * private (TWD) timers: the ARM clock divided by two.
 	 */
@@ -302,6 +354,10 @@
 			compatible = "sony,cxd5315-gpu", "img,powervr-sgx543";
 			reg = <0xe8400000 0x20000>;
 			interrupts = <GIC_SPI 20 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&baseclk CXD5315_CLK_GPU>;
+			clock-names = "core";
+			sgx-supply = <&vddg>;
+			operating-points-v2 = <&gpu_opp_table>;
 			memory-region = <&gpu_pool>;
 			status = "disabled";
 		};
@@ -496,6 +552,23 @@
 						nvmem-cell-names = "boot-vid";
 					};
 
+					/*
+					 * VDDG, the GPU and its crossbar. The
+					 * loader leaves it as the Vita OS set
+					 * it for the GPU at 111 MHz and the
+					 * crossbar at 166, the crossbar's
+					 * voltage (inferred: no command reads
+					 * a rail back).
+					 */
+					vddg: vddg {
+						regulator-name = "vddg";
+						regulator-min-microvolt = <800000>;
+						regulator-max-microvolt = <1200000>;
+						regulator-always-on;
+						nvmem-cells = <&vid_gpu_166>;
+						nvmem-cell-names = "boot-vid";
+					};
+
 					vgamecard: gamecard {
 						regulator-name = "gamecard";
 						regulator-min-microvolt = <3300000>;
@@ -592,6 +665,19 @@
 
 				vid_arm_111: vid@14 {
 					reg = <0x14 0x4>;
+				};
+
+				/* The GPU at 222, 111 and 166 MHz (VDDG) */
+				vid_gpu_222: vid@40 {
+					reg = <0x40 0x4>;
+				};
+
+				vid_gpu_111: vid@48 {
+					reg = <0x48 0x4>;
+				};
+
+				vid_gpu_166: vid@4c {
+					reg = <0x4c 0x4>;
 				};
 			};
 		};
