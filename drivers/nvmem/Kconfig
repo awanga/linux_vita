@@ -399,10 +399,12 @@ config NVMEM_VITA_VID
 	tristate "PlayStation Vita voltage IDs"
 	depends on ARCH_VITA || COMPILE_TEST
 	depends on HAS_IOMEM
+	select PM_OPP
 	default ARCH_VITA
 	help
 	  The PlayStation Vita chip's own voltage IDs (ScePervasiveVid), from
-	  which the CPU frequency driver takes each operating point's voltage.
+	  which the CPU frequency and GPU drivers take each operating point's
+	  voltage.
 
 	  This driver can also be built as a module. If so, the module
 	  will be called nvmem-vita-vid.
