@@ -277,8 +277,12 @@ IMG_VOID DisableSGXClocks(SYS_DATA *psSysData)
 #endif
 }
 
-/* There are no separate system clocks to set up: the power call above is the
- * whole of it. */
+/*
+ * There are no separate system clocks to set up: the power call above is the
+ * whole of it.  Without active power management the GPU is powered with the
+ * system clocks (EnableSystemClocksWrap), so it must also go off with them, or
+ * a system suspend leaves it powered.
+ */
 PVRSRV_ERROR EnableSystemClocks(SYS_DATA *psSysData)
 {
 	SYS_SPECIFIC_DATA *psSysSpecData = (SYS_SPECIFIC_DATA *) psSysData->pvSysSpecificData;
@@ -289,7 +293,7 @@ PVRSRV_ERROR EnableSystemClocks(SYS_DATA *psSysData)
 
 IMG_VOID DisableSystemClocks(SYS_DATA *psSysData)
 {
-	PVR_UNREFERENCED_PARAMETER(psSysData);
+	DisableSGXClocks(psSysData);
 }
 
 /* The platform glue enables and disables runtime PM for the device, and it
