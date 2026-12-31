@@ -709,6 +709,8 @@ static void vita_syscon_send_atomic(struct vita_syscon *syscon, u16 cmd,
 
 	xfer.tx_buf = tx;
 	xfer.len = SYSCON_TX_HEADER_SIZE + 2;
+	/* The SPI core, bypassed here, would fill in the word size. */
+	xfer.bits_per_word = syscon->spi->bits_per_word;
 	gpiod_set_value(syscon->tx_gpio, 1);
 	ctlr->transfer_one(ctlr, syscon->spi, &xfer);
 	gpiod_set_value(syscon->tx_gpio, 0);
